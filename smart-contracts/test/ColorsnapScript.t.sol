@@ -25,6 +25,7 @@ contract ColorSnapScriptTest is Test {
     uint256 internal constant DEPLOYER_PK = 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80;
 
     function setUp() public {
+        vm.chainId(11155111);
         vm.setEnv("PRIVATE_KEY", vm.toString(DEPLOYER_PK));
         vm.setEnv("RPC_URL", "http://127.0.0.1:8545");
         vm.setEnv("CHAIN_ID", "11155111");
@@ -50,6 +51,7 @@ contract ColorSnapScriptTest is Test {
     }
 
     function test_runHandlesVerificationConfiguration() public {
+        vm.setEnv("VERIFY_GAME", "true");
         // No API key: skip verification and print the manual command.
         vm.setEnv("ETHERSCAN_API_KEY", "");
         ColorSnapScript skipped = new ColorSnapScript();
@@ -61,6 +63,8 @@ contract ColorSnapScriptTest is Test {
         assertTrue(address(skipped.duelEscrow()) != address(0));
         assertTrue(address(skipped.duel()) != address(0));
         assertEq(skipped.duelEscrow().referee(), address(skipped.duel()));
+        assertEq(skipped.duelEscrow().owner(), vm.addr(DEPLOYER_PK));
+        assertEq(skipped.gaslessArcade().relayer(), vm.addr(DEPLOYER_PK));
 
         // Non-empty key: the base script attempts FFI, which is disabled in
         // tests, so the failure path is exercised.

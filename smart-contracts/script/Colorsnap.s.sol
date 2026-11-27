@@ -30,13 +30,15 @@ contract ColorSnapScript is Script {
     function run() public {
         // Get deployment parameters from environment
         uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
-        string memory chainId = vm.envString("CHAIN_ID");
+        uint256 expectedChainId = vm.envUint("CHAIN_ID");
 
         address owner = vm.addr(deployerPrivateKey);
+        require(block.chainid == 11155111 && expectedChainId == block.chainid, "Sepolia chain ID required");
 
         console.log("=== SEPOLIA FHEVM DEPLOYMENT CONFIGURATION ===");
         console.log("Owner address:", owner);
-        console.log("Chain ID:", chainId);
+        console.log("Classic gas sponsor:", owner);
+        console.log("Chain ID:", block.chainid);
         console.log("===============================================");
 
         if (vm.envOr("ARCADE_ONLY", false)) {
@@ -45,7 +47,7 @@ contract ColorSnapScript is Script {
             gaslessArcade = new ColorSnapArcadeGasless(
                 IColorSnapArcadeLegacy(vm.envAddress("EXISTING_ARCADE_ADDRESS")),
                 IGaslessDailyResults(vm.envAddress("EXISTING_DAILY_ADDRESS")),
-                vm.envAddress("ARCADE_RELAYER_ADDRESS")
+                owner
             );
             vm.stopBroadcast();
             console.log("UPGRADED: ColorSnapArcadeGasless:", address(gaslessArcade));
@@ -61,7 +63,7 @@ contract ColorSnapScript is Script {
             gaslessArcade = new ColorSnapArcadeGasless(
                 IColorSnapArcadeLegacy(vm.envAddress("EXISTING_ARCADE_ADDRESS")),
                 IGaslessDailyResults(address(daily)),
-                vm.envAddress("ARCADE_RELAYER_ADDRESS")
+                owner
             );
             duelEscrow = new ColorSnapDuelEscrow(testToken, TEST_DUEL_STAKE);
             duel = new ColorSnapDuel(duelEscrow);
@@ -121,7 +123,7 @@ contract ColorSnapScript is Script {
         daily = new ColorSnapDaily();
         arcade = new ColorSnapArcade(IColorSnapDailyResults(address(daily)));
         gaslessArcade = new ColorSnapArcadeGasless(
-            IColorSnapArcadeLegacy(address(arcade)), IGaslessDailyResults(address(daily)), vm.envAddress("ARCADE_RELAYER_ADDRESS")
+            IColorSnapArcadeLegacy(address(arcade)), IGaslessDailyResults(address(daily)), owner
         );
         playerRegistry = new ColorSnapPlayerRegistry();
         // ERC7984Mock deliberately leaves $_mint(address,uint64) public.
@@ -144,7 +146,7 @@ contract ColorSnapScript is Script {
 
         vm.stopBroadcast();
 
-        verifyContract();
+        if (vm.envOr("VERIFY_GAME", false)) verifyContract();
     }
 
     function verifyContract() internal {
