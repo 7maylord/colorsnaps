@@ -6,7 +6,7 @@ import { decodeEventLog, type Address, type Hex } from "viem";
 import { useAccount, usePublicClient, useWalletClient, useWriteContract } from "wagmi";
 import { colorSnapGaslessArcadeAbi, colorSnapChallengeArtifactAbi, colorSnapDailyAbi, SEPOLIA_CHAIN_ID, SEPOLIA_CONTRACTS } from "@/contracts";
 import { decryptClassicValues, decryptPublicBooleanWithProof, encryptClassicSolution } from "@/lib/zama/classic-fhe";
-import { ColorBoard, PlayFrame } from "./PlayFrame";
+import { ColorBoard, PlayFrame, SealedPattern } from "./PlayFrame";
 import { errorText, notify, useMessageToast } from "@/lib/notifications";
 
 const INITIAL = [0, 1, 2, 3, 4];
@@ -35,6 +35,7 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
   const { writeContractAsync } = useWriteContract();
   const router = useRouter();
   const params = useSearchParams();
+  const invite = params.get("invite");
   const contractAddress = isDaily ? SEPOLIA_CONTRACTS.daily : SEPOLIA_CONTRACTS.challenge;
   const abi = isDaily ? colorSnapDailyAbi : colorSnapChallengeArtifactAbi;
   const [id, setId] = useState<bigint>();
@@ -47,9 +48,13 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
   const [dailyClaimed, setDailyClaimed] = useState(false);
   const [pieces, setPieces] = useState<number[]>(INITIAL);
   const [target, setTarget] = useState<number[]>([]);
+  const [revealedFor, setRevealedFor] = useState("");
   const [selected, setSelected] = useState<number>();
   const [busy, setBusy] = useState(false);
   const key = address ? `colorsnap:${mode}:${SEPOLIA_CHAIN_ID}:${contractAddress.toLowerCase()}:${address.toLowerCase()}` : "";
+  const revealKey = id !== undefined && key ? `${key}:${id}` : "";
+  const hasPattern = revealKey !== "" && revealedFor === revealKey;
+  const revealing = hasPattern && phase === "revealing" && target.length === INITIAL.length;
 
   const refresh = useCallback(async (matchId: bigint) => {
     if (!publicClient || !address) return;
@@ -80,6 +85,7 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
 
   useEffect(() => {
     if (!address || !publicClient) return;
+    setRevealedFor(""); setTarget([]);
     let cancelled = false;
     (async () => {
       try {
@@ -88,15 +94,14 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
           if (cancelled) return;
           setId(day); await refresh(day);
         } else {
-          const invite = params.get("invite");
           const saved = key && localStorage.getItem(key);
           const value = invite || saved;
           if (value && /^\d+$/.test(value)) { const challengeId = BigInt(value); if (!cancelled) { setId(challengeId); await refresh(challengeId); } }
         }
       } catch (error) { if (!cancelled) { setPhase("error"); notify("error", errorText(error, "Could not load the match.")); } }
     })();
-    return () => { cancelled = true; setTarget([]); setPieces(INITIAL); setSelected(undefined); };
-  }, [address, publicClient, isDaily, contractAddress, abi, refresh, params, key]);
+    return () => { cancelled = true; setRevealedFor(""); setTarget([]); setPieces(INITIAL); setSelected(undefined); };
+  }, [address, publicClient, isDaily, contractAddress, abi, refresh, invite, key]);
 
   useEffect(() => {
     if (phase !== "revealing" || target.length !== 5) return;
@@ -119,13 +124,14 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
   }
 
   function choose(index: number) {
-    if (phase !== "playing") return;
+    if (phase !== "playing" || !hasPattern) return;
     if (selected === undefined) { setSelected(index); return; }
     if (selected === index) { setSelected(undefined); return; }
     setPieces(current => { const next = [...current]; [next[selected], next[index]] = [next[index], next[selected]]; return next; }); setSelected(undefined);
   }
 
   async function start() { await action(async () => {
+    setRevealedFor(""); setTarget([]);
     setPhase("joining"); setMessage("Approve this Sepolia transaction in your wallet.");
     if (isDaily) {
       if (!id || !publicClient || !address) return;
@@ -149,6 +155,7 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
   }); }
 
   async function join(value = inputId) { await action(async () => {
+    setRevealedFor(""); setTarget([]);
     if (!/^\d+$/.test(value)) throw new Error("Enter a numeric challenge ID.");
     const matchId = BigInt(value); setPhase("joining"); setMessage("Approve joining your friend's challenge.");
     await transaction("joinChallenge", [matchId]); setId(matchId); if (key) localStorage.setItem(key, matchId.toString()); router.replace(`/challenge?invite=${matchId}`);
@@ -158,14 +165,17 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
 
   async function reveal() { await action(async () => {
     if (id === undefined || !address || !publicClient || !walletClient) return;
+    setRevealedFor(""); setTarget([]);
     setPhase("revealing"); setMessage("Approve the private pattern reveal in your wallet.");
     const ciphertexts = await publicClient.readContract({ address: contractAddress, abi, functionName: "getPuzzleCiphertexts", args: [id], account: address }) as readonly Hex[];
     const values = await decryptClassicValues({ publicClient, walletClient, playerAddress: address, contractAddress, ciphertexts });
-    setTarget([...values]); setPieces(INITIAL); setMessage("Memorize the pattern. Three seconds.");
+    if (values.length !== INITIAL.length) throw new Error("The contract returned an incomplete private pattern.");
+    setTarget([...values]); setPieces(INITIAL); setSelected(undefined); setRevealedFor(`${key}:${id}`); setMessage("Memorize the pattern. Three seconds.");
   }); }
 
   async function submit() { await action(async () => {
     if (id === undefined || !address || !publicClient) return;
+    if (!hasPattern) throw new Error("Reveal this match's private pattern before submitting.");
     setPhase("joining"); setMessage("Encrypting and submitting your private arrangement…");
     const encrypted = await encryptClassicSolution({ publicClient, contractAddress, playerAddress: address, bottleIds: pieces });
     await transaction("submitSolution", [id, encrypted.handles, encrypted.inputProof]);
@@ -204,15 +214,26 @@ export default function ConfidentialMatch({ mode }: { mode: MatchMode }) {
   const mine = challenge && address ? challenge[0].toLowerCase() === address.toLowerCase() ? challenge[6] : challenge[7] : false;
   const mayPlay = isDaily ? dailyResult?.[0] && !dailyResult[1] : challenge?.[2] === 2 && !mine && (challenge[0].toLowerCase() === address?.toLowerCase() || challenge[1].toLowerCase() === address?.toLowerCase()) && BigInt(Math.floor(Date.now() / 1000)) <= challenge[3];
   const inviteUrl = typeof window !== "undefined" && id ? `${location.origin}/challenge?invite=${id}` : "";
+  const resultOnChain = phase === "submitted" || phase === "verified" || phase === "finalizing" || phase === "resolved";
+  const sealedHint = phase === "revealing" ? "The bottles appear after the contract returns your pattern."
+    : resultOnChain ? "The private bottles stay hidden after reload. Your public result remains on chain."
+    : mayPlay ? "Reveal the contract's private pattern to unlock the bottles."
+    : isDaily ? "Join today's puzzle, then reveal its pattern." : "Join the challenge, then reveal the shared pattern.";
 
   return <PlayFrame mode={isDaily ? "Daily" : "Challenge"} number={isDaily ? "02" : "03"} description={isDaily ? "One shared secret each UTC day. One attempt to join the board." : "Two players, one secret. Invite a friend, then race the five minute clock."}>
-    <section className="game-panel"><div className="board-side"><div className="board-top"><span>{isDaily ? `UTC DAY ${id ?? "…"}` : `INVITE ${id ?? "NEW"}`}</span><span>{phase === "revealing" ? "PRIVATE REVEAL" : "COLOR WORKBENCH"}</span></div><div className="board-surface"><ColorBoard pieces={phase === "revealing" && target.length === 5 ? target : pieces} selected={selected} reveal={phase === "revealing"} onChoose={phase === "playing" ? choose : undefined} /><div className="board-hint">{phase === "playing" ? "Select two pieces to swap." : "A secret pattern, visible only to its players."}</div></div><div className="board-top"><span>✳ CORAL · ◈ BLUE · ✦ MINT · ◎ AMBER · ✣ VIOLET</span></div></div>
+    <section className="game-panel"><div className="board-side">
+      <div className="board-top"><span>{isDaily ? `UTC DAY ${id ?? "…"}` : `INVITE ${id ?? "NEW"}`}</span><span>{revealing ? "PRIVATE REVEAL" : hasPattern ? "COLOR WORKBENCH" : "SEALED PATTERN"}</span></div>
+      {hasPattern ? <>
+        <div className="board-surface"><ColorBoard pieces={revealing ? target : pieces} selected={selected} reveal={revealing} onChoose={phase === "playing" ? choose : undefined} /><div className="board-hint">{revealing ? "Memorize the private pattern." : phase === "playing" ? "Select two pieces to swap." : "Your arrangement stays private."}</div></div>
+        <div className="board-top"><span>✳ CORAL · ◈ BLUE · ✦ MINT · ◎ AMBER · ✣ VIOLET</span></div>
+      </> : <SealedPattern title={phase === "revealing" ? "Unlocking your private pattern…" : isDaily ? "Today's pattern is sealed." : "The challenge pattern is sealed."} hint={sealedHint} />}
+    </div>
       <div className="control-side"><div className="control-top"><span>{isDaily ? "TODAY'S PANE" : "TWO PLAYER RACK"}</span><span>{phase.toUpperCase()}</span></div><div className="control-main"><span className="step-tag">{isDaily ? new Date().toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).toUpperCase() : challenge?.[2] === 2 ? "LIVE" : "INVITE"}</span><h2>{isDaily ? "Leave your mark." : "Play together."}</h2>
         {isDaily && phase === "ready" && <button disabled={busy} className="primary-action control-action" onClick={start}>Join today's puzzle →</button>}
         {!isDaily && !id && <><button disabled={busy} className="primary-action control-action" onClick={start}>Create challenge →</button><input className="field" inputMode="numeric" placeholder="Or enter invite ID" value={inputId} onChange={event => setInputId(event.target.value)} /><button disabled={busy || !inputId} className="text-action" onClick={() => join()}>Join invite →</button></>}
         {!isDaily && id && challenge?.[2] === 1 && <><span className="invite-link">{inviteUrl}</span><div className="sub-actions"><button onClick={() => navigator.clipboard.writeText(inviteUrl)}>Copy invite</button>{challenge[0].toLowerCase() !== address?.toLowerCase() && <button disabled={busy} onClick={() => join(id.toString())}>Join challenge</button>}{challenge[0].toLowerCase() === address?.toLowerCase() && <button disabled={busy} onClick={cancel}>Cancel</button>}<button onClick={() => refresh(id)}>Refresh</button></div></>}
         {mayPlay && phase === "waiting" && <button disabled={busy} className="primary-action control-action" onClick={reveal}>Reveal pattern →</button>}
-        {phase === "playing" && <button disabled={busy} className="primary-action control-action" onClick={submit}>Submit arrangement →</button>}
+        {phase === "playing" && hasPattern && <button disabled={busy} className="primary-action control-action" onClick={submit}>Submit arrangement →</button>}
         {phase === "submitted" && <button disabled={busy} className="primary-action control-action" onClick={finalize}>Verify result →</button>}
         {isDaily && phase === "resolved" && dailyResult?.[3] && !dailyClaimed && <button disabled={busy} className="primary-action control-action" onClick={claimDaily}>Claim 20 points →</button>}
         {!isDaily && id && challenge?.[2] === 2 && <div className="sub-actions"><button disabled={busy} onClick={resolve}>Resolve if ready</button><button onClick={() => refresh(id)}>Refresh</button></div>}

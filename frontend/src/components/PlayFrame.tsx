@@ -51,3 +51,7 @@ export function ColorBoard({ pieces, selected, reveal, onChoose }: { pieces: rea
     {pieces.map((color, index) => { const piece = GLASS[color]; return <button key={`${color}-${index}`} type="button" className={`board-piece ${piece.color} ${selected === index ? "selected" : ""}`} onClick={() => onChoose?.(index)} disabled={!onChoose} aria-label={`${piece.name}, position ${index + 1}${selected === index ? ", selected" : ""}`} aria-pressed={selected === index}><span>{piece.glyph}</span><small>{piece.name}</small></button>; })}
   </div>;
 }
+
+export function SealedPattern({ title, hint }: { title: string; hint: string }) {
+  return <div className="board-locked" role="status"><span className="board-locked-symbol" aria-hidden="true">✳</span><strong>{title}</strong><small>{hint}</small></div>;
+}

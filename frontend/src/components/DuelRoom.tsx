@@ -5,7 +5,7 @@ import { decodeEventLog, encodeAbiParameters, isAddress, type Address, type Hex 
 import { useAccount, usePublicClient, useWalletClient, useWriteContract } from "wagmi";
 import { colorSnapDuelAbi, colorSnapDuelEscrowAbi, colorSnapTestTokenAbi, SEPOLIA_CHAIN_ID, SEPOLIA_CONTRACTS } from "@/contracts";
 import { decryptClassicValues, decryptPublicBooleanWithProof, encryptClassicSolution, encryptStake } from "@/lib/zama/classic-fhe";
-import { ColorBoard, PlayFrame } from "./PlayFrame";
+import { ColorBoard, PlayFrame, SealedPattern } from "./PlayFrame";
 import { notify, errorText, useMessageToast } from "@/lib/notifications";
 
 type EscrowState = readonly [Address, Address, number, boolean, boolean];
@@ -34,6 +34,7 @@ export default function DuelRoom() {
   const [finalized, setFinalized] = useState(false);
   const [pieces, setPieces] = useState<number[]>(INITIAL);
   const [target, setTarget] = useState<number[]>([]);
+  const [revealedFor, setRevealedFor] = useState("");
   const [selected, setSelected] = useState<number>();
   const [phase, setPhase] = useState("ready");
   const [message, setMessage] = useState("Enter an opponent address, or open an existing duel.");
@@ -41,6 +42,9 @@ export default function DuelRoom() {
   const [busy, setBusy] = useState(false);
   const [minted, setMinted] = useState(false);
   const key = address ? `colorsnap:duel:${SEPOLIA_CHAIN_ID}:${SEPOLIA_CONTRACTS.duelEscrow.toLowerCase()}:${address.toLowerCase()}` : "";
+  const revealKey = id !== undefined && key ? `${key}:${id}` : "";
+  const hasPattern = revealKey !== "" && revealedFor === revealKey;
+  const revealing = hasPattern && phase === "revealing" && target.length === INITIAL.length;
   const mine = state && address ? state[0].toLowerCase() === address.toLowerCase() ? 0 : state[1].toLowerCase() === address.toLowerCase() ? 1 : -1 : -1;
 
   const refresh = useCallback(async (duelId: bigint) => {
@@ -66,6 +70,7 @@ export default function DuelRoom() {
 
   useEffect(() => {
     if (!address || !publicClient) return;
+    setRevealedFor(""); setTarget([]);
     setRecovery(false);
     setMinted(false);
     let cancelled = false;
@@ -89,7 +94,7 @@ export default function DuelRoom() {
         if (value && /^\d+$/.test(value)) { const duelId = BigInt(value); setId(duelId); await refresh(duelId); }
       } catch (error) { if (!cancelled) notify("error", errorText(error, "Cannot load escrow configuration.")); }
     })();
-    return () => { cancelled = true; setTarget([]); setPieces(INITIAL); setSelected(undefined); };
+    return () => { cancelled = true; setRevealedFor(""); setTarget([]); setPieces(INITIAL); setSelected(undefined); };
   }, [address, publicClient, key, refresh]);
 
   useEffect(() => { if (gasBalance === BigInt(0)) notify("warning", "Add Sepolia ETH for transaction gas before playing."); }, [gasBalance]);
@@ -106,9 +111,10 @@ export default function DuelRoom() {
     return receipt;
   }
   async function run(work: () => Promise<void>) { const priorPhase = phase; setBusy(true); try { await work(); } catch (error) { setPhase(priorPhase); notify("error", errorText(error, "The action failed.")); } finally { setBusy(false); } }
-  function choose(index: number) { if (phase !== "playing") return; if (selected === undefined) { setSelected(index); return; } if (selected === index) { setSelected(undefined); return; } setPieces(current => { const next = [...current]; [next[selected], next[index]] = [next[index], next[selected]]; return next; }); setSelected(undefined); }
+  function choose(index: number) { if (phase !== "playing" || !hasPattern) return; if (selected === undefined) { setSelected(index); return; } if (selected === index) { setSelected(undefined); return; } setPieces(current => { const next = [...current]; [next[selected], next[index]] = [next[index], next[selected]]; return next; }); setSelected(undefined); }
 
   async function create() { await run(async () => {
+    setRevealedFor(""); setTarget([]);
     if (!isAddress(opponent)) throw new Error("Enter a valid opponent address.");
     if (!recovery) throw new Error("This escrow lacks timeout recovery. Funding is disabled until the updated contract is deployed.");
     setMessage("Approve duel creation.");
@@ -118,7 +124,7 @@ export default function DuelRoom() {
     const duelId = (event.args as unknown as { duelId: bigint }).duelId;
     setId(duelId); if (key) localStorage.setItem(key, duelId.toString()); history.replaceState(null, "", `/duel?duel=${duelId}`); await refresh(duelId);
   }); }
-  async function open() { if (!/^\d+$/.test(inputId)) { notify("error", "Enter a numeric duel ID."); return; } await run(async () => { const duelId = BigInt(inputId); await refresh(duelId); setId(duelId); if (key) localStorage.setItem(key, duelId.toString()); history.replaceState(null, "", `/duel?duel=${duelId}`); }); }
+  async function open() { if (!/^\d+$/.test(inputId)) { notify("error", "Enter a numeric duel ID."); return; } await run(async () => { setRevealedFor(""); setTarget([]); const duelId = BigInt(inputId); await refresh(duelId); setId(duelId); if (key) localStorage.setItem(key, duelId.toString()); history.replaceState(null, "", `/duel?duel=${duelId}`); }); }
   async function mint() { await run(async () => {
     if (!address || stake === undefined || !publicClient) throw new Error("Connect on Sepolia and wait for the stake amount to load.");
     const amount = stake * BigInt(2);
@@ -149,12 +155,16 @@ export default function DuelRoom() {
   async function begin() { await run(async () => { if (!id) return; setMessage("Starting the confidential duel…"); await send("referee", "startDuel", [id]); await refresh(id); }); }
   async function reveal() { await run(async () => {
     if (!id || !address || !publicClient || !walletClient) return;
+    setRevealedFor(""); setTarget([]);
     setPhase("revealing"); setMessage("Approve the private pattern reveal.");
     const ciphertexts = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.duel, abi: colorSnapDuelAbi, functionName: "getPuzzleCiphertexts", args: [id], account: address }) as readonly Hex[];
-    const values = await decryptClassicValues({ publicClient, walletClient, playerAddress: address, contractAddress: SEPOLIA_CONTRACTS.duel, ciphertexts }); setTarget([...values]); setPieces(INITIAL); setMessage("Memorize the pattern. Three seconds.");
+    const values = await decryptClassicValues({ publicClient, walletClient, playerAddress: address, contractAddress: SEPOLIA_CONTRACTS.duel, ciphertexts });
+    if (values.length !== INITIAL.length) throw new Error("The referee returned an incomplete private pattern.");
+    setTarget([...values]); setPieces(INITIAL); setSelected(undefined); setRevealedFor(`${key}:${id}`); setMessage("Memorize the pattern. Three seconds.");
   }); }
   async function submit() { await run(async () => {
     if (!id || !address || !publicClient) return;
+    if (!hasPattern) throw new Error("Reveal this duel's private pattern before submitting.");
     setMessage("Encrypting and submitting your arrangement…");
     const encrypted = await encryptClassicSolution({ publicClient, contractAddress: SEPOLIA_CONTRACTS.duel, playerAddress: address, bottleIds: pieces });
     await send("referee", "submitSolution", [id, encrypted.handles, encrypted.inputProof]); setSubmitted(true); setPhase("active"); setMessage("Submitted. Verify your public result next.");
@@ -169,9 +179,19 @@ export default function DuelRoom() {
   async function resolve() { await run(async () => { if (!id) return; await send("referee", "resolveDuel", [id]); await refresh(id); }); }
   async function cancel() { await run(async () => { if (!id) return; await send("escrow", "cancelDuel", [id]); await refresh(id); }); }
   const canDeposit = recovery && id && state && mine >= 0 && ((mine === 0 && state[2] === 1) || (mine === 1 && state[2] === 2));
+  const sealedHint = phase === "revealing" ? "The bottles appear after the referee returns your pattern."
+    : state?.[2] === 4 || state?.[2] === 5 || submitted ? "The private bottles stay hidden after reload. The verified result remains on chain."
+    : started ? "Reveal the referee's private pattern to unlock the bottles."
+    : "Fund and start the duel, then reveal the shared pattern.";
 
   return <PlayFrame mode="Duel" number="04" description="Two players place confidential test cUSD on the balance. A verified result settles the stake.">
-    <section className="game-panel"><div className="board-side"><div className="board-top"><span>THE BALANCE / {id ? `DUEL ${id}` : "NEW"}</span><span>TEST cUSD</span></div><div className="board-surface"><ColorBoard pieces={phase === "revealing" && target.length === 5 ? target : pieces} selected={selected} reveal={phase === "revealing"} onChoose={phase === "playing" ? choose : undefined} /><div className="board-hint">{phase === "playing" ? "Swap pieces to rebuild the pattern." : "Both players see the same private pattern."}</div></div><div className="board-top"><span>✳ CORAL · ◈ BLUE · ✦ MINT · ◎ AMBER · ✣ VIOLET</span></div></div>
+    <section className="game-panel"><div className="board-side">
+      <div className="board-top"><span>THE BALANCE / {id ? `DUEL ${id}` : "NEW"}</span><span>{revealing ? "PRIVATE REVEAL" : hasPattern ? "COLOR WORKBENCH" : "SEALED PATTERN"}</span></div>
+      {hasPattern ? <>
+        <div className="board-surface"><ColorBoard pieces={revealing ? target : pieces} selected={selected} reveal={revealing} onChoose={phase === "playing" ? choose : undefined} /><div className="board-hint">{revealing ? "Memorize the shared pattern." : phase === "playing" ? "Swap pieces to rebuild the pattern." : "Your arrangement stays private."}</div></div>
+        <div className="board-top"><span>✳ CORAL · ◈ BLUE · ✦ MINT · ◎ AMBER · ✣ VIOLET</span></div>
+      </> : <SealedPattern title={phase === "revealing" ? "Unlocking your private pattern…" : "The duel pattern is sealed."} hint={sealedHint} />}
+    </div>
       <div className="control-side"><div className="control-top"><span>ESCROW STATUS</span><span>{phase.toUpperCase()}</span></div><div className="duel-faucet"><span className="duel-faucet-icon" aria-hidden="true">✦</span><div><span className="duel-faucet-kicker">TEST TOKEN FAUCET</span><strong>Need cUSD to play?</strong><small>Mint two stake amounts to your wallet. Free test tokens; Sepolia ETH pays transaction gas.</small></div><button type="button" disabled={busy || stake === undefined} onClick={mint}>{busy ? "WAIT…" : minted ? "MINT MORE ↗" : "MINT TEST cUSD ↗"}</button></div><div className="control-main"><span className="step-tag">STAKE {stake === undefined || decimals === undefined ? "…" : `${Number(stake) / 10 ** decimals} cUSD`}</span><h2>Play for the pot.</h2>
         {!id && <><input className="field" placeholder="Opponent 0x address" value={opponent} onChange={event => setOpponent(event.target.value)} /><button disabled={busy || !recovery} className="primary-action control-action" onClick={create}>Create duel →</button><input className="field" inputMode="numeric" placeholder="Or enter duel ID" value={inputId} onChange={event => setInputId(event.target.value)} /><button className="text-action" onClick={open}>Open duel →</button></>}
         {id && <span className="invite-link">{typeof window !== "undefined" ? `${location.origin}/duel?duel=${id}` : `Duel ${id}`}</span>}
@@ -179,7 +199,7 @@ export default function DuelRoom() {
         {id && recovery && state && (state[2] === 1 || state[2] === 2) && <button disabled={busy} className="text-action" onClick={cancel}>Recover after funding timeout</button>}
         {state?.[2] === 3 && !started && <button disabled={busy} className="primary-action control-action" onClick={begin}>Start duel →</button>}
         {started && !submitted && phase === "active" && <button disabled={busy} className="primary-action control-action" onClick={reveal}>Reveal pattern →</button>}
-        {phase === "playing" && <button disabled={busy} className="primary-action control-action" onClick={submit}>Submit arrangement →</button>}
+        {phase === "playing" && hasPattern && <button disabled={busy} className="primary-action control-action" onClick={submit}>Submit arrangement →</button>}
         {started && submitted && state?.[2] === 3 && <div className="sub-actions">{!finalized && <button disabled={busy} onClick={finalize}>Verify my result</button>}<button disabled={busy} onClick={resolve}>Settle if ready</button></div>}
         {id && <button className="text-action" onClick={() => refresh(id)}>Refresh state</button>}
       </div><div className="status-line">{state ? `Creator ${state[3] ? "deposit verified" : "pending"} · Opponent ${state[4] ? "deposit verified" : "pending"}` : "Deposits are encrypted; results are proof verified"}</div></div>
