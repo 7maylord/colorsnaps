@@ -59,14 +59,14 @@ function parsePermit(value: unknown, player: Address): Permit {
 export async function POST(request: Request) {
   try {
     if (SEPOLIA_CONTRACTS.gaslessArcade === "0x0000000000000000000000000000000000000000") return error("Gasless Classic is not deployed yet.", 503);
-    const { account, wallet } = sponsor();
-    const configured = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "relayer" }) as Address;
-    if (!equal(configured, account.address)) return error("The configured gas sponsor does not match the contract.", 503);
     const raw = await request.text();
     if (raw.length > 30000) return error("Request is too large.", 413);
     const data: unknown = JSON.parse(raw);
     if (!record(data) || !address(data.player)) return error("Invalid player address.");
     const player = data.player;
+    const { account, wallet } = sponsor();
+    const configured = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "relayer" }) as Address;
+    if (!equal(configured, account.address)) return error("The configured gas sponsor does not match the contract.", 503);
 
     if (data.action === "create") {
       const permit = parsePermit(data.permit, player);
