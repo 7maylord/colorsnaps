@@ -16,19 +16,17 @@ Chain ID: `11155111`
 | Contract | Address | Explorer |
 | --- | --- | --- |
 | ColorSnapGame | `0x09f73868172Fca7c85EfB5b51647f07b21709Ddd` | [Verified](https://sepolia.etherscan.io/address/0x09f73868172Fca7c85EfB5b51647f07b21709Ddd) |
-| ColorSnapChallenge | `0x15B206013E0A45313Ef3ab58574E54Aa71eC4A20` | [Verified](https://sepolia.etherscan.io/address/0x15B206013E0A45313Ef3ab58574E54Aa71eC4A20) |
-| ColorSnapDaily | `0xA8486339E1E8622aE7C6466f4DB45b97150550d8` | [Verified](https://sepolia.etherscan.io/address/0xA8486339E1E8622aE7C6466f4DB45b97150550d8) |
+| ColorSnapChallenge | `0xFD225C367B203a9f87fEB56658C817E00055A663` | [Explorer](https://sepolia.etherscan.io/address/0xFD225C367B203a9f87fEB56658C817E00055A663) |
+| ColorSnapDaily | `0xeA016D894Fa0C0a5C92d96F33D404d62d2856854` | [Explorer](https://sepolia.etherscan.io/address/0xeA016D894Fa0C0a5C92d96F33D404d62d2856854) |
 | ColorSnapArcade | `0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1` | [Explorer](https://sepolia.etherscan.io/address/0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1) |
-| ColorSnapArcadeGasless | `0x9fb02778B88c42142fB645510aCE30CFdC3400f5` | [Verified](https://sepolia.etherscan.io/address/0x9fb02778B88c42142fB645510aCE30CFdC3400f5) |
+| ColorSnapArcadeGasless | `0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2` | [Explorer](https://sepolia.etherscan.io/address/0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2) |
 | ColorSnapPlayerRegistry | `0x35165A67155d78F32FC65CdA45614435b606Bf84` | [Explorer](https://sepolia.etherscan.io/address/0x35165A67155d78F32FC65CdA45614435b606Bf84) |
 | ColorSnap Test USD (ERC-7984) | `0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224` | [Verified](https://sepolia.etherscan.io/address/0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224) |
-| ColorSnapDuelEscrow | `0x12b37749d5D19fF6d77F9792F23c0cBAd7576F35` | [Explorer](https://sepolia.etherscan.io/address/0x12b37749d5D19fF6d77F9792F23c0cBAd7576F35) |
-| ColorSnapDuel | `0x0a6B0dE27D7f922E47152EfA098Cb5235CAFE193` | [Explorer](https://sepolia.etherscan.io/address/0x0a6B0dE27D7f922E47152EfA098Cb5235CAFE193) |
+| ColorSnapDuelEscrow | `0x19e13441937c23F7546F1d9DC2A8C8A6ec3Caa12` | [Explorer](https://sepolia.etherscan.io/address/0x19e13441937c23F7546F1d9DC2A8C8A6ec3Caa12) |
+| ColorSnapDuel | `0x6e81fb579de100A4B4a4B68B4d5867eed91833b4` | [Explorer](https://sepolia.etherscan.io/address/0x6e81fb579de100A4B4a4B68B4d5867eed91833b4) |
 
 The test cUSD token is intentionally public-mint for Sepolia testing only. It has no value and must not be used as a production asset.
-The replacement escrow deployment is [transaction `0xf227…671c`](https://sepolia.etherscan.io/tx/0xf227b08bcb2af2458f9d176bd5ff9df7089875fa20c4f9c0d0fee75a55a1671c); the referee deployment is [transaction `0x2ab6…a2f`](https://sepolia.etherscan.io/tx/0x2ab60d6aaa883c6951fcd507098248ace76e087fc6615deed4e09d5f82f1da2f). The player registry was deployed in [transaction `0xa451…33f6`](https://sepolia.etherscan.io/tx/0xa451c84392ce61726e084985db7903693b42baf483d0b4aaa6cd3ff1d29533f6).
-The Arcade deployment is [transaction `0x8c77…89b`](https://sepolia.etherscan.io/tx/0x8c77e91c8c07e347317cfb5d9e5c75cb5333c387fdd9d55f5e84b5d2de27989b).
-The gasless Arcade deployment is [transaction `0x65d7…3f0e`](https://sepolia.etherscan.io/tx/0x65d7e8ed45a885d24b287dc2881d0e2b78035a0d3c7d7709d260d02fac423f0e). It reads the earlier Arcade for existing points and completed games. Daily claims continue on the earlier Arcade.
+The player registry was deployed in [transaction `0xa451…33f6`](https://sepolia.etherscan.io/tx/0xa451c84392ce61726e084985db7903693b42baf483d0b4aaa6cd3ff1d29533f6). The new Arcade reads the earlier Arcade for existing Classic points and can settle older submitted results through the recovery action. New Daily claims accrue on the new Arcade. The current match deployment has [Challenge](https://sepolia.etherscan.io/tx/0x4175153e9fce38f784c33098902a2e7178c955c21ad4aa56e2ec07ae212c6770), [Escrow](https://sepolia.etherscan.io/tx/0xd80dcd10cd7997e874616486119923ae60909758e6e3e9ab763d37bcc220a2ce), and [Duel](https://sepolia.etherscan.io/tx/0xd85feb0feda033b912ca3cf215b5e3b44e488b8dc53d6a084f614f56266e7030) receipts.
 
 ## Repository layout
 
@@ -78,6 +76,7 @@ To deploy only a new gasless Arcade against the earlier Arcade:
 
 ```bash
 ARCADE_ONLY=true EXISTING_ARCADE_ADDRESS=0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1 \
+  EXISTING_DAILY_ADDRESS=0xeA016D894Fa0C0a5C92d96F33D404d62d2856854 \
   forge script script/Colorsnap.s.sol:ColorSnapScript --rpc-url "$RPC_URL" --broadcast --slow --gas-estimate-multiplier 1000 --offline
 ```
 
@@ -107,13 +106,13 @@ bash scripts/export-frontend-abis.sh
 
 ## Confidential game flow
 
-Callsigns are public on the separate registry and can be edited by their wallet owner. The gasless Arcade leaderboard combines its Classic points with earlier Arcade points, including Daily claims, and displays callsigns. Classic wins earn 10 points on proof finalization; Daily wins earn 20 points when claimed after Daily proof finalization. Classic grows from five to six bottles after 10 finalized games, then seven after 30. Reveals last three seconds. Progress on the earlier `ColorSnapGame` deployment does not migrate to the Arcade.
+Callsigns are public on the separate registry and can be edited by their wallet owner. The gasless Arcade leaderboard combines current Classic and Daily points with earlier Arcade points and displays callsigns. Classic wins earn 10 points on proof finalization; Daily wins earn 20 points when claimed after Daily proof finalization. Classic grows from five to six bottles after 10 finalized games, then seven after 30. Reveals last three seconds. Progress on the earlier `ColorSnapGame` deployment does not migrate to the Arcade.
 
 1. Connect an Ethereum Sepolia wallet.
 2. Sign one scoped Zama decryption permit. The server verifies it and sponsors the transaction that creates the encrypted target pattern. The permit's transport private key stays in the browser tab.
 3. View the private pattern for three seconds, then arrange the colors. The browser encrypts the submission for the dedicated relayer with `@fhevm/sdk`.
 4. Sign one short-lived EIP-712 approval for the exact encrypted input, game ID, and nonce. The server sponsors the submission, then sponsors proof finalization. The contract verifies the signature and proof before awarding points.
-5. Daily wins are claimed on the earlier Arcade. Earlier submitted Classic games can be finished through the Classic room's recovery action.
+5. Daily wins are claimed on the current gasless Arcade. Earlier submitted Classic games can be finished through the Classic room's recovery action.
 
 The frontend starts at the entrance, routes signed-in players to `/modes`, and offers Classic, Daily, Challenge, and Duel rooms. Challenge and Duel invitations preserve their IDs through sign-in. Duel deposits use encrypted ERC-7984 transfers and remain disabled if the selected escrow does not expose timeout recovery.
 

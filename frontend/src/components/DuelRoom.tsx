@@ -31,6 +31,7 @@ export default function DuelRoom() {
   const [recovery, setRecovery] = useState(false);
   const [started, setStarted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [finalized, setFinalized] = useState(false);
   const [pieces, setPieces] = useState<number[]>(INITIAL);
   const [target, setTarget] = useState<number[]>([]);
   const [selected, setSelected] = useState<number>();
@@ -49,9 +50,12 @@ export default function DuelRoom() {
       publicClient.readContract({ address: SEPOLIA_CONTRACTS.duel, abi: colorSnapDuelAbi, functionName: "verificationDeadline", args: [duelId] }) as Promise<bigint>,
     ]);
     setState(duel); setStarted(deadline > BigInt(0));
-    if (deadline > BigInt(0)) {
-      try { await publicClient.readContract({ address: SEPOLIA_CONTRACTS.duel, abi: colorSnapDuelAbi, functionName: "getPublicResultCiphertext", args: [duelId, address] }); setSubmitted(true); }
-      catch { setSubmitted(false); }
+    const participant = duel[0].toLowerCase() === address.toLowerCase() || duel[1].toLowerCase() === address.toLowerCase();
+    if (deadline > BigInt(0) && participant) {
+      const result = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.duel, abi: colorSnapDuelAbi, functionName: "getPlayerResult", args: [duelId, address] }) as readonly [boolean, boolean, boolean, bigint];
+      setSubmitted(result[0]); setFinalized(result[1]);
+    } else {
+      setSubmitted(false); setFinalized(false);
     }
     if (duel[2] === 4) { setPhase("settled"); setMessage("Escrow has settled. The verified winner received the stake, or each player received a draw refund."); }
     else if (duel[2] === 5) { setPhase("cancelled"); setMessage("The funding window expired and pending deposits were returned."); }
@@ -160,7 +164,7 @@ export default function DuelRoom() {
     setMessage("Fetching the win/loss proof from Zama KMS…");
     const ciphertext = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.duel, abi: colorSnapDuelAbi, functionName: "getPublicResultCiphertext", args: [id, address] }) as Hex;
     const proof = await decryptPublicBooleanWithProof({ publicClient, ciphertext });
-    await send("referee", "finalizeResult", [id, address, [...proof.cleartexts], proof.decryptionProof]); setMessage(proof.solved ? "Your verified result is a match. Settle when both are ready." : "Your verified result is a miss. Settle when both are ready.");
+    await send("referee", "finalizeResult", [id, address, [...proof.cleartexts], proof.decryptionProof]); setFinalized(true); setMessage(proof.solved ? "Your verified result is a match. Settle when both are ready." : "Your verified result is a miss. Settle when both are ready.");
   }); }
   async function resolve() { await run(async () => { if (!id) return; await send("referee", "resolveDuel", [id]); await refresh(id); }); }
   async function cancel() { await run(async () => { if (!id) return; await send("escrow", "cancelDuel", [id]); await refresh(id); }); }
@@ -176,7 +180,7 @@ export default function DuelRoom() {
         {state?.[2] === 3 && !started && <button disabled={busy} className="primary-action control-action" onClick={begin}>Start duel →</button>}
         {started && !submitted && phase === "active" && <button disabled={busy} className="primary-action control-action" onClick={reveal}>Reveal pattern →</button>}
         {phase === "playing" && <button disabled={busy} className="primary-action control-action" onClick={submit}>Submit arrangement →</button>}
-        {started && submitted && state?.[2] === 3 && <div className="sub-actions"><button disabled={busy} onClick={finalize}>Verify my result</button><button disabled={busy} onClick={resolve}>Settle if ready</button></div>}
+        {started && submitted && state?.[2] === 3 && <div className="sub-actions">{!finalized && <button disabled={busy} onClick={finalize}>Verify my result</button>}<button disabled={busy} onClick={resolve}>Settle if ready</button></div>}
         {id && <button className="text-action" onClick={() => refresh(id)}>Refresh state</button>}
       </div><div className="status-line">{state ? `Creator ${state[3] ? "deposit verified" : "pending"} · Opponent ${state[4] ? "deposit verified" : "pending"}` : "Deposits are encrypted; results are proof verified"}</div></div>
     </section>

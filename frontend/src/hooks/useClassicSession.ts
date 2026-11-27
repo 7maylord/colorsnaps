@@ -13,6 +13,18 @@ type Phase = "idle" | "creating" | "revealing" | "playing" | "submitting" | "dec
 type Saved = { id?: string; pending?: Hex; pendingType?: "create" | "submit"; dismissed?: boolean };
 const START = [0, 1, 2, 3, 4];
 
+async function readEventually<T>(read: () => Promise<T>, ready: (value: T) => boolean, message: string): Promise<T> {
+  let lastError: unknown = new Error(message);
+  for (let attempt = 0; attempt < 8; ++attempt) {
+    try {
+      const value = await read();
+      if (ready(value)) return value;
+    } catch (error) { lastError = error; }
+    if (attempt < 7) await new Promise(resolve => setTimeout(resolve, 750));
+  }
+  throw lastError;
+}
+
 export function useClassicSession() {
   const { address } = useAccount();
   const publicClient = usePublicClient({ chainId: CHAIN_IDS.ETHEREUM_SEPOLIA });
@@ -50,7 +62,11 @@ export function useClassicSession() {
     if (!address || !publicClient || !walletClient) throw new Error("Wallet is not ready for private reveal.");
     setHasPattern(false);
     setPhase("revealing"); setMessage("Opening your private pattern…");
-    const ciphertexts = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPuzzleCiphertexts", args: [gameId], account: address }) as readonly Hex[];
+    const ciphertexts = await readEventually(
+      () => publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPuzzleCiphertexts", args: [gameId], account: address }) as Promise<readonly Hex[]>,
+      values => values.length >= 5 && values.length <= 7,
+      "The private pattern is not available on Sepolia yet.",
+    );
     const values = await decryptClassicValues({ publicClient, walletClient, playerAddress: address, contractAddress, ciphertexts });
     setSize(values.length); setTarget([...values]); setPieces(Array.from({ length: values.length }, (_, i) => i)); setSelected(undefined); setHasPattern(true);
     setMessage("Memorize your private pattern. It hides in three seconds.");
@@ -59,10 +75,18 @@ export function useClassicSession() {
   const showResult = useCallback(async (gameId: bigint) => {
     if (!publicClient) throw new Error("Sepolia RPC is unavailable.");
     setPhase("decrypting"); setMessage("Verifying your encrypted result for points…");
-    const game = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getGame", args: [gameId] }) as readonly [Hex, number, number, bigint, boolean, boolean];
+    const game = await readEventually(
+      () => publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getGame", args: [gameId] }) as Promise<readonly [Hex, number, number, bigint, boolean, boolean]>,
+      value => value[2] === 2,
+      "The submitted result is not available on Sepolia yet.",
+    );
     let solved = game[5];
     if (!game[4]) {
-      const ciphertext = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPublicResultCiphertext", args: [gameId] }) as Hex;
+      const ciphertext = await readEventually(
+        () => publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPublicResultCiphertext", args: [gameId] }) as Promise<Hex>,
+        value => value !== "0x" && !/^0x0+$/.test(value),
+        "The encrypted result is not available on Sepolia yet.",
+      );
       const proof = await decryptPublicBooleanWithProof({ publicClient, ciphertext });
       solved = proof.solved;
       setMessage("Recording your verified Classic result…");
@@ -71,6 +95,11 @@ export function useClassicSession() {
         : await writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "finalizeResult", args: [gameId, [...proof.cleartexts], proof.decryptionProof], chainId: SEPOLIA_CHAIN_ID });
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Result proof was not accepted.");
+      await readEventually(
+        () => publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getGame", args: [gameId] }) as Promise<readonly [Hex, number, number, bigint, boolean, boolean]>,
+        value => value[4],
+        "The verified result has not appeared on Sepolia yet.",
+      );
     }
     await loadStats();
     setPhase(solved ? "won" : "lost"); setMessage(solved ? "The confidential referee verified your match." : "The pattern did not match. Try another puzzle.");
@@ -85,7 +114,10 @@ export function useClassicSession() {
         const games = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getPlayerGames", args: [address] }) as bigint[];
         for (const oldId of [...games].reverse()) {
           const game = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getGame", args: [oldId] }) as readonly [Hex, number, number, bigint, boolean, boolean];
-          if (game[2] === 2 && !game[4]) { if (!cancelled) setLegacyPending(oldId); break; }
+          if (game[2] === 2 && !game[4]) {
+            const settled = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "legacyFinalized", args: [oldId] }) as boolean;
+            if (!settled) { if (!cancelled) setLegacyPending(oldId); break; }
+          }
         }
       } catch { /* Earlier games remain available on chain. */ }
     })();

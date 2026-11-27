@@ -114,10 +114,11 @@ export async function POST(request: Request) {
       if (typeof data.gameId !== "string" || !Array.isArray(data.cleartexts) || data.cleartexts.length !== 1 || !["0", "1"].includes(data.cleartexts[0]) || !hex(data.proof)) return error("Invalid earlier result proof.");
       const gameId = BigInt(data.gameId);
       const game = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getGame", args: [gameId] }) as readonly [Address, number, number, bigint, boolean, boolean];
-      if (!equal(game[0], player) || game[2] !== 2 || game[4]) return error("Earlier result is unavailable.", 409);
+      const alreadySettled = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "legacyFinalized", args: [gameId] }) as boolean;
+      if (!equal(game[0], player) || game[2] !== 2 || game[4] || alreadySettled) return error("Earlier result is unavailable.", 409);
       const args = [gameId, [BigInt(data.cleartexts[0])], data.proof] as const;
-      await publicClient.simulateContract({ account: account.address, address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "finalizeResult", args });
-      const hash = await wallet.writeContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "finalizeResult", args, gas: BigInt(1_500_000) });
+      await publicClient.simulateContract({ account: account.address, address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "finalizeLegacyResult", args });
+      const hash = await wallet.writeContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "finalizeLegacyResult", args, gas: BigInt(1_500_000) });
       return NextResponse.json({ hash });
     }
     return error("Unknown Classic action.");

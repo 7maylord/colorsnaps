@@ -26,6 +26,8 @@ The Sepolia addresses are in `.env.example` and `src/contracts/index.ts`. `src/c
 - **Challenge:** Create or join with an invite ID. The five-minute contract deadline begins when the second player joins. Each result needs a public proof before resolution.
 - **Duel:** The room has a visible test cUSD faucet before duel creation. It publicly mints two stake amounts to the connected wallet; Sepolia ETH is needed for gas. Each confidential deposit and game result needs a proof. The frontend checks for timeout recovery before enabling deposits.
 
+The current Sepolia contracts use scalar-encoded Zama KMS proofs. Challenge and Duel rooms read each player's submitted and verified state after a reload, so a completed proof is not offered for signing twice. RPC reads after confirmed transactions retry briefly while Sepolia nodes catch up. The deployed addresses in `.env.example` are the same defaults exported by `src/contracts/index.ts`.
+
 Classic does not require Sepolia ETH from the player while the dedicated relayer is funded. Set `ARCADE_RELAYER_PRIVATE_KEY` as a server-only environment secret and fund its address with Sepolia ETH. The test relayer address is `0xE43d8731C51e494f1777Ab1dc99b6A799078456A`. Daily, Challenge, Duel, and callsign transactions still require player gas. Test cUSD has no real value.
 
 ## Build
