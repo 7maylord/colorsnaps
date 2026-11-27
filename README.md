@@ -19,7 +19,7 @@ Chain ID: `11155111`
 | ColorSnapChallenge | `0xFD225C367B203a9f87fEB56658C817E00055A663` | [Explorer](https://sepolia.etherscan.io/address/0xFD225C367B203a9f87fEB56658C817E00055A663) |
 | ColorSnapDaily | `0xeA016D894Fa0C0a5C92d96F33D404d62d2856854` | [Explorer](https://sepolia.etherscan.io/address/0xeA016D894Fa0C0a5C92d96F33D404d62d2856854) |
 | ColorSnapArcade | `0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1` | [Explorer](https://sepolia.etherscan.io/address/0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1) |
-| ColorSnapArcadeGasless | `0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2` | [Explorer](https://sepolia.etherscan.io/address/0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2) |
+| ColorSnapArcadeGasless | `0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2` | [Verified](https://sepolia.etherscan.io/address/0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2) |
 | ColorSnapPlayerRegistry | `0x35165A67155d78F32FC65CdA45614435b606Bf84` | [Explorer](https://sepolia.etherscan.io/address/0x35165A67155d78F32FC65CdA45614435b606Bf84) |
 | ColorSnap Test USD (ERC-7984) | `0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224` | [Verified](https://sepolia.etherscan.io/address/0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224) |
 | ColorSnapDuelEscrow | `0x19e13441937c23F7546F1d9DC2A8C8A6ec3Caa12` | [Explorer](https://sepolia.etherscan.io/address/0x19e13441937c23F7546F1d9DC2A8C8A6ec3Caa12) |
@@ -115,6 +115,8 @@ Callsigns are public on the separate registry and can be edited by their wallet 
 5. Daily wins are claimed on the current gasless Arcade. Earlier submitted Classic games can be finished through the Classic room's recovery action.
 
 The frontend starts at the entrance, routes signed-in players to `/modes`, and offers Classic, Daily, Challenge, and Duel rooms. Challenge and Duel invitations preserve their IDs through sign-in. Duel deposits use encrypted ERC-7984 transfers and remain disabled if the selected escrow does not expose timeout recovery.
+
+Live Sepolia smoke checks completed Classic and Daily wins, a two-player [Challenge resolution](https://sepolia.etherscan.io/tx/0x8d16b5456f93b13e65655ddc6d5f0819ff63e7a01f83446ed1d2e7d2106ca4e5), and a two-player [Duel settlement](https://sepolia.etherscan.io/tx/0x4090dfc1d20901b5867555379d71b7933ed10447a01582c34e2e5970fb7b1579). The Duel check included public test cUSD minting, confidential deposits, proof verification for each deposit and game result, and settlement.
 
 ## Development notes
 
