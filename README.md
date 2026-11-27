@@ -15,15 +15,15 @@ Chain ID: `11155111`
 
 | Contract | Address | Explorer |
 | --- | --- | --- |
-| ColorSnapGame | `0xe1C59a34eFc3C75c9FcccBF118d1CbC2aaF89d91` | [Explorer](https://sepolia.etherscan.io/address/0xe1C59a34eFc3C75c9FcccBF118d1CbC2aaF89d91) |
-| ColorSnapChallenge | `0x8d87FA9088a001C17F348f59DF2eFAFcaCB794c5` | [Explorer](https://sepolia.etherscan.io/address/0x8d87FA9088a001C17F348f59DF2eFAFcaCB794c5) |
-| ColorSnapDaily | `0x70f8dEaf56D643298eA8E283a417817AEB3447da` | [Explorer](https://sepolia.etherscan.io/address/0x70f8dEaf56D643298eA8E283a417817AEB3447da) |
-| ColorSnapArcade | `0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c` | [Explorer](https://sepolia.etherscan.io/address/0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c) |
-| ColorSnapArcadeGasless | `0x1A6abB9998c62DA7428891CedEdf2a31798Ffe30` | [Explorer](https://sepolia.etherscan.io/address/0x1A6abB9998c62DA7428891CedEdf2a31798Ffe30) |
-| ColorSnapPlayerRegistry | `0x975A7CF9d23633476c8747aC70947224d16C561A` | [Explorer](https://sepolia.etherscan.io/address/0x975A7CF9d23633476c8747aC70947224d16C561A) |
-| ColorSnap Test USD (ERC-7984) | `0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4` | [Explorer](https://sepolia.etherscan.io/address/0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4) |
-| ColorSnapDuelEscrow | `0x72153A66Bab62A55F8fFc8982B1f4Cc42c58aAda` | [Explorer](https://sepolia.etherscan.io/address/0x72153A66Bab62A55F8fFc8982B1f4Cc42c58aAda) |
-| ColorSnapDuel | `0xc633A44B1c0C1B08c377d3406d36f1e16c9d4745` | [Explorer](https://sepolia.etherscan.io/address/0xc633A44B1c0C1B08c377d3406d36f1e16c9d4745) |
+| ColorSnapGame | `0xe1C59a34eFc3C75c9FcccBF118d1CbC2aaF89d91` | [Verified](https://sepolia.etherscan.io/address/0xe1C59a34eFc3C75c9FcccBF118d1CbC2aaF89d91#code) |
+| ColorSnapChallenge | `0x8d87FA9088a001C17F348f59DF2eFAFcaCB794c5` | [Verified](https://sepolia.etherscan.io/address/0x8d87FA9088a001C17F348f59DF2eFAFcaCB794c5#code) |
+| ColorSnapDaily | `0x70f8dEaf56D643298eA8E283a417817AEB3447da` | [Verified](https://sepolia.etherscan.io/address/0x70f8dEaf56D643298eA8E283a417817AEB3447da#code) |
+| ColorSnapArcade | `0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c` | [Verified](https://sepolia.etherscan.io/address/0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c#code) |
+| ColorSnapArcadeGasless | `0x1A6abB9998c62DA7428891CedEdf2a31798Ffe30` | [Verified](https://sepolia.etherscan.io/address/0x1A6abB9998c62DA7428891CedEdf2a31798Ffe30#code) |
+| ColorSnapPlayerRegistry | `0x975A7CF9d23633476c8747aC70947224d16C561A` | [Verified](https://sepolia.etherscan.io/address/0x975A7CF9d23633476c8747aC70947224d16C561A#code) |
+| ColorSnap Test USD (ERC-7984) | `0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4` | [Verified](https://sepolia.etherscan.io/address/0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4#code) |
+| ColorSnapDuelEscrow | `0x72153A66Bab62A55F8fFc8982B1f4Cc42c58aAda` | [Verified](https://sepolia.etherscan.io/address/0x72153A66Bab62A55F8fFc8982B1f4Cc42c58aAda#code) |
+| ColorSnapDuel | `0xc633A44B1c0C1B08c377d3406d36f1e16c9d4745` | [Verified](https://sepolia.etherscan.io/address/0xc633A44B1c0C1B08c377d3406d36f1e16c9d4745#code) |
 
 The test cUSD token is intentionally public-mint for Sepolia testing only. It has no value and must not be used as a production asset.
 All nine contracts were freshly deployed together on Sepolia in November 2026. The gasless Arcade points to the Arcade and Daily contracts above; the escrow holds the test token address and points to the Duel referee. Earlier deployments, games, callsigns, and scores are not migrated to this stack.
