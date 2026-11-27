@@ -1,5 +1,7 @@
 # ColorSnap frontend
 
+**This project is not audited, endorsed or operated by Zama. Use at your own risk.**
+
 ColorSnap is a confidential color memory game on Ethereum Sepolia. Select **Play game**, choose wallet or email in Reown AppKit, choose a mode, and play with Zama FHEVM.
 
 After sign-in, choose a callsign on the mode screen. Saving it signs a Sepolia transaction to the public player registry; the same name appears on the Arcade leaderboard across devices. Games and results remain keyed by wallet address. Each mode opens a short field guide on first visit, and its **How to play** button reopens the guide.

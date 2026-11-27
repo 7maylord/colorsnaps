@@ -1,6 +1,10 @@
 # ColorSnap Confidential Gaming
 
+**This project is not audited, endorsed or operated by Zama. Use at your own risk.**
+
 ColorSnap is a confidential color-memory game built with Zama FHEVM on Ethereum Sepolia. Players briefly view a randomly generated color pattern, recreate it, and submit an encrypted solution. Patterns and guesses stay encrypted; a proof-verified win/loss result supports on-chain points.
+
+Before the one-time program submission, review the [submission checklist](SUBMISSION_CHECKLIST.md).
 
 ## What is private
 
@@ -8,6 +12,14 @@ ColorSnap is a confidential color-memory game built with Zama FHEVM on Ethereum 
 - Only the player can request decryption of their Classic puzzle with a wallet-signed permit. The win/loss boolean becomes public after KMS proof verification so the Arcade can award points.
 - Multiplayer challenges share a private target while publishing only a proof-verified win/loss outcome.
 - Duels use confidential ERC-7984 stakes; escrow accepts only proof-verified stake amounts before the FHE referee settles the match.
+
+The hidden pattern is essential to the game: if it were public on-chain, players could read the answer before opening a room. The contract creates each pattern with FHE randomness and grants decryption only to the participating wallet or wallets. The frontend shows the private pattern for three seconds. Submitted arrangements stay encrypted; the contracts publish only proof-verified results and the resulting scores or winner.
+
+## Fairness and limits
+
+- Classic uses encrypted random swaps; Daily, Challenge, and Duel sort encrypted random priorities to form their patterns. Players can inspect this construction in the verified Sepolia source and decrypt the pattern they are entitled to see.
+- Each submitted answer is compared with FHE. A public win/loss value affects points or settlement only after the contract checks the KMS decryption proof. Duel escrow verifies each encrypted stake amount before starting the referee.
+- A player who is allowed to decrypt a pattern can save or automate their own answer. The three-second reveal is a play rule in the UI, not a cryptographic anti-bot guarantee. Outsiders and other players cannot read a Classic pattern before permission is granted.
 
 ## Ethereum Sepolia deployment
 
