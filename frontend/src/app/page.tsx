@@ -23,6 +23,6 @@ export default function Home() {
       </section>
       <div className="prism-stage" aria-label="Five glass colors"><div className="stage-ring ring-one" /><div className="stage-ring ring-two" /><div className="stage-sparkles" aria-hidden="true"><span>✦</span><span>✳</span><span>★</span><span>✧</span><span>✦</span></div><GlassPieces /></div>
     </div>
-    <footer className="site-foot"><span>01 / 04 · CHOOSE YOUR MODE</span><span>POWERED BY ZAMA FHE</span></footer>
+    <footer className="site-foot"><span>01 / 04 · CHOOSE YOUR MODE</span><span>BUILT WITH FHEVM</span></footer>
   </main>;
 }

@@ -12,7 +12,7 @@ export const viewport = {
 
 export const metadata: Metadata = {
   title: "ColorSnap - Confidential Color Memory",
-  description: "A private color-memory game powered by Zama FHEVM on Ethereum Sepolia.",
+  description: "A private color-memory game built with FHEVM on Ethereum Sepolia.",
   keywords: ["Zama", "FHE", "Ethereum Sepolia", "blockchain", "game", "Web3"],
   authors: [{ name: "ColorSnap Team" }],
 };
@@ -33,6 +33,9 @@ export default async function RootLayout({
           {children}
           <ToastHost />
         </ContextProvider>
+        <aside className="submission-disclaimer" aria-label="Project disclaimer">
+          This project is not audited, endorsed or operated by Zama. Use at your own risk.
+        </aside>
       </body>
     </html>
   );

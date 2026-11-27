@@ -34,7 +34,7 @@ export function PlayFrame({ mode, number, description, children }: { mode: "Clas
     <nav className="play-nav"><Link href="/modes">← ALL MODES</Link><Link href="/leaderboard">★ LEADERBOARD</Link><HowToPlay mode={mode} /><span>{number} / 04</span></nav>
     <div className="play-heading"><div><span className="tiny-label"><span className="live-dot" /> CONFIDENTIAL / {mode.toUpperCase()}</span><h1 className="play-title"><em>{mode}</em> room.</h1></div><p>{description}</p></div>
     {status === "reconnecting" ? <div className="game-notice"><div className="leaderboard-loading" aria-label="Restoring your session" /></div> : !isConnected ? <div className="game-notice"><Link href={typeof window !== "undefined" ? "/" + window.location.search : "/"}>Go to entrance →</Link></div> : chainId !== CHAIN_IDS.ETHEREUM_SEPOLIA ? <div className="game-notice"><button className="text-action" onClick={() => switchChain({ chainId: CHAIN_IDS.ETHEREUM_SEPOLIA })}>Switch to Sepolia →</button></div> : children}
-    <footer className="site-foot"><span>PRIVATE PATTERN · PUBLIC PROOF</span><span>BUILT WITH ZAMA FHE</span></footer>
+    <footer className="site-foot"><span>PRIVATE PATTERN · PUBLIC PROOF</span><span>BUILT WITH FHEVM</span></footer>
   </main>;
 }
 
