@@ -15,6 +15,20 @@ const SUBMIT_TYPES = { SubmitSolution: [
 ] } as const;
 const rpc = process.env.SEPOLIA_RPC_URL || process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
 const publicClient = createPublicClient({ chain: sepolia, transport: http(rpc) });
+type GameState = readonly [Address, number, number, bigint, boolean, boolean];
+
+async function readEventually<T>(read: () => Promise<T>, ready: (value: T) => boolean): Promise<T> {
+  let last: T | undefined;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      last = await read();
+      if (ready(last)) return last;
+    } catch (cause) { if (attempt === 11) throw cause; }
+    if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  if (last === undefined) throw new Error("Sepolia RPC did not return the game state.");
+  return last;
+}
 
 function error(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
 function address(value: unknown): value is Address { return typeof value === "string" && isAddress(value); }
@@ -103,7 +117,10 @@ export async function POST(request: Request) {
       const gameId = BigInt(data.gameId);
       const deadline = BigInt(data.deadline);
       if (gameId < BigInt(1) || deadline < BigInt(Math.floor(Date.now() / 1000)) || deadline > BigInt(Math.floor(Date.now() / 1000) + 600)) return error("Submission authorization expired.");
-      const game = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "getGame", args: [gameId] }) as readonly [Address, number, number, bigint, boolean, boolean];
+      const game = await readEventually(
+        () => publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "getGame", args: [gameId] }) as Promise<GameState>,
+        value => equal(value[0], player) && value[2] === 1,
+      );
       if (!equal(game[0], player) || game[2] !== 1 || game[1] !== data.handles.length) return error("Game is unavailable for this player.", 409);
       const nonce = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "nonces", args: [player] }) as bigint;
       const inputHash = keccak256(encodeAbiParameters(parseAbiParameters("bytes32[], bytes32"), [data.handles as Hex[], keccak256(data.proof)]));
@@ -119,7 +136,10 @@ export async function POST(request: Request) {
     if (data.action === "finalize") {
       if (typeof data.gameId !== "string" || !Array.isArray(data.cleartexts) || data.cleartexts.length !== 1 || !["0", "1"].includes(data.cleartexts[0]) || !hex(data.proof)) return error("Invalid result proof.");
       const gameId = BigInt(data.gameId);
-      const game = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "getGame", args: [gameId] }) as readonly [Address, number, number, bigint, boolean, boolean];
+      const game = await readEventually(
+        () => publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "getGame", args: [gameId] }) as Promise<GameState>,
+        value => equal(value[0], player) && value[2] === 2,
+      );
       if (!equal(game[0], player) || game[2] !== 2 || game[4]) return error("Game result is unavailable.", 409);
       const args = [gameId, [BigInt(data.cleartexts[0])], data.proof] as const;
       await publicClient.simulateContract({ account: account.address, address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "finalizeResult", args });
@@ -129,7 +149,10 @@ export async function POST(request: Request) {
     if (data.action === "finalizeLegacy") {
       if (typeof data.gameId !== "string" || !Array.isArray(data.cleartexts) || data.cleartexts.length !== 1 || !["0", "1"].includes(data.cleartexts[0]) || !hex(data.proof)) return error("Invalid earlier result proof.");
       const gameId = BigInt(data.gameId);
-      const game = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getGame", args: [gameId] }) as readonly [Address, number, number, bigint, boolean, boolean];
+      const game = await readEventually(
+        () => publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getGame", args: [gameId] }) as Promise<GameState>,
+        value => equal(value[0], player) && value[2] === 2,
+      );
       const alreadySettled = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "legacyFinalized", args: [gameId] }) as boolean;
       if (!equal(game[0], player) || game[2] !== 2 || game[4] || alreadySettled) return error("Earlier result is unavailable.", 409);
       const args = [gameId, [BigInt(data.cleartexts[0])], data.proof] as const;

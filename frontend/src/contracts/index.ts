@@ -14,15 +14,15 @@ import { colorSnapChallengeAbi, colorSnapFheAbi } from "./narrowAbis";
 export const SEPOLIA_CHAIN_ID = 11155111;
 
 const DEPLOYED_SEPOLIA_CONTRACTS = {
-  game: "0x09f73868172Fca7c85EfB5b51647f07b21709Ddd",
-  challenge: "0xFD225C367B203a9f87fEB56658C817E00055A663",
-  daily: "0xeA016D894Fa0C0a5C92d96F33D404d62d2856854",
-  testToken: "0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224",
-  duelEscrow: "0x19e13441937c23F7546F1d9DC2A8C8A6ec3Caa12",
-  duel: "0x6e81fb579de100A4B4a4B68B4d5867eed91833b4",
-  playerRegistry: "0x35165A67155d78F32FC65CdA45614435b606Bf84",
-  arcade: "0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1",
-  gaslessArcade: "0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2",
+  game: "0xe1C59a34eFc3C75c9FcccBF118d1CbC2aaF89d91",
+  challenge: "0x8d87FA9088a001C17F348f59DF2eFAFcaCB794c5",
+  daily: "0x70f8dEaf56D643298eA8E283a417817AEB3447da",
+  testToken: "0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4",
+  duelEscrow: "0x72153A66Bab62A55F8fFc8982B1f4Cc42c58aAda",
+  duel: "0xc633A44B1c0C1B08c377d3406d36f1e16c9d4745",
+  playerRegistry: "0x975A7CF9d23633476c8747aC70947224d16C561A",
+  arcade: "0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c",
+  gaslessArcade: "0x1A6abB9998c62DA7428891CedEdf2a31798Ffe30",
 } as const satisfies Record<string, Address>;
 
 function configuredAddress(value: string | undefined, fallback: Address): Address {
