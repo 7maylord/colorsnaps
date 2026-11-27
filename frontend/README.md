@@ -28,6 +28,16 @@ The Sepolia addresses are in `.env.example` and `src/contracts/index.ts`. `src/c
 
 The current Sepolia contracts use scalar-encoded Zama KMS proofs. Challenge and Duel rooms read each player's submitted and verified state after a reload, so a completed proof is not offered for signing twice. RPC reads after confirmed transactions retry briefly while Sepolia nodes catch up. The deployed addresses in `.env.example` are the same defaults exported by `src/contracts/index.ts`.
 
+The live Sepolia runner in `scripts/live-sepolia-play.mjs` uses `PRIVATE_KEY`, `PK_2`, and `RPC_URL` from `smart-contracts/.env`. It signs locally, sends real transactions, and consumes Sepolia gas. Run `classic N`, `daily`, `challenge N`, or `duel N` to exercise the corresponding SDK and contract flow; `balances` reads the leaderboard and private test cUSD balances. The `audit` command checks the November 27, 2026 campaign: Maylord and Olumide each have five Classic wins, a claimed Daily win, 70 points, and 12,000,000 cUSD base units; Challenges 1–6 are resolved and Duels 1–6 are settled.
+
+```bash
+cd frontend
+set -a
+source ../smart-contracts/.env
+set +a
+env -u NODE_OPTIONS -u NODE_EXTRA_CA_CERTS -u NODE_USE_SYSTEM_CA node scripts/live-sepolia-play.mjs audit
+```
+
 Every game room keeps its bottle board sealed until the current wallet decrypts that match's pattern from its contract. The color workbench and bottle legend appear only after that reveal, and a different wallet or match ID starts sealed again.
 
 Classic uses the sponsor when its key and gas are available. If sponsorship is unavailable, the same Arcade lets the connected wallet pay Sepolia gas for creation, encrypted submission, result finalization, and recovery. The Classic room shows which gas path is active. Set `ARCADE_RELAYER_PRIVATE_KEY` as a server-only environment secret to enable sponsorship; for this deployment it is the same key as `smart-contracts/.env` `PRIVATE_KEY` and must derive to `0xAD6433f3a49eb065e6470F231a3dc3Dee26F0f9d`. Set server-only `SEPOLIA_RPC_URL` to the deployment RPC for timely reads, and run `pnpm check:deployment` before release. Daily, Challenge, Duel, and callsign transactions require player gas. Test cUSD has no real value.
