@@ -6,6 +6,7 @@ import { colorSnapArcadeAbi, colorSnapGaslessArcadeAbi, SEPOLIA_CONTRACTS } from
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+export const dynamic = "force-dynamic";
 
 const DECRYPTION_VERIFIER = "0x5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478";
 const SUBMIT_TYPES = { SubmitSolution: [
@@ -25,6 +26,22 @@ function sponsor() {
   if (!key || !/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error("The Classic gas sponsor is not configured.");
   const account = privateKeyToAccount(key as Hex);
   return { account, wallet: createWalletClient({ account, chain: sepolia, transport: http(rpc) }) };
+}
+
+async function hasFundedSponsor(account: Address): Promise<boolean> {
+  const [configured, balance, gasPrice] = await Promise.all([
+    publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "relayer" }) as Promise<Address>,
+    publicClient.getBalance({ address: account }),
+    publicClient.getGasPrice(),
+  ]);
+  return equal(configured, account) && balance >= BigInt(8_000_000) * gasPrice;
+}
+
+export async function GET() {
+  try {
+    const { account } = sponsor();
+    return NextResponse.json({ sponsored: await hasFundedSponsor(account.address) }, { headers: { "cache-control": "no-store" } });
+  } catch { return NextResponse.json({ sponsored: false }, { headers: { "cache-control": "no-store" } }); }
 }
 
 type Permit = { version: number; signerAddress: Address; signature: Hex; eip712: {
@@ -65,8 +82,7 @@ export async function POST(request: Request) {
     if (!record(data) || !address(data.player)) return error("Invalid player address.");
     const player = data.player;
     const { account, wallet } = sponsor();
-    const configured = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "relayer" }) as Address;
-    if (!equal(configured, account.address)) return error(`The Classic sponsor key does not match the deployed contract. Expected sponsor: ${configured}. Check ARCADE_RELAYER_PRIVATE_KEY.`, 503);
+    if (!await hasFundedSponsor(account.address)) return error("Classic gas sponsorship is unavailable. Pay your own Sepolia gas or check ARCADE_RELAYER_PRIVATE_KEY and sponsor funds.", 503);
 
     if (data.action === "create") {
       const permit = parsePermit(data.permit, player);

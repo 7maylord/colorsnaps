@@ -18,7 +18,7 @@ export default function ClassicFheGame() {
         {(game.phase === "won" || game.phase === "lost") && <button className="primary-action control-action" onClick={game.reset}>Play again →</button>}
         {game.phase === "error" && <div className="sub-actions"><button onClick={game.recover}>Retry</button><button onClick={game.reset}>Start fresh</button></div>}
         {game.legacyPending && <button className="legacy-action" onClick={() => void game.settleLegacy()}>Finish earlier Classic #{game.legacyPending.toString()} →</button>}
-      </div><div className="status-line">Gas sponsored · Encrypted pattern · Verified result · Ethereum Sepolia</div></div>
+      </div><div className="status-line">{game.sponsored === null ? "Checking gas sponsor" : game.sponsored ? "Gas sponsored" : "Wallet pays Sepolia gas"} · Encrypted pattern · Verified result · Ethereum Sepolia</div></div>
     </section>
   </PlayFrame>;
 }

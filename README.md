@@ -111,12 +111,12 @@ Callsigns are public on the separate registry and can be edited by their wallet 
 1. Connect an Ethereum Sepolia wallet.
 2. Sign one scoped Zama decryption permit. The server verifies it and sponsors the transaction that creates the encrypted target pattern. The permit's transport private key stays in the browser tab.
 3. View the private pattern for three seconds, then arrange the colors. The browser encrypts the submission for the dedicated relayer with `@fhevm/sdk`.
-4. Sign one short-lived EIP-712 approval for the exact encrypted input, game ID, and nonce. The server sponsors the submission, then sponsors proof finalization. The contract verifies the signature and proof before awarding points.
+4. With a funded sponsor, sign one short-lived EIP-712 approval for the exact encrypted input, game ID, and nonce. The server sponsors submission and proof finalization. If sponsorship is unavailable, the connected wallet pays Sepolia gas for creation, submission, and finalization on the same Arcade contract. The contract verifies each proof before awarding points.
 5. Daily wins are claimed on the current gasless Arcade. Earlier submitted Classic games can be finished through the Classic room's recovery action.
 
 The frontend starts at the entrance, routes signed-in players to `/modes`, and offers Classic, Daily, Challenge, and Duel rooms. Challenge and Duel invitations preserve their IDs through sign-in. Duel deposits use encrypted ERC-7984 transfers and remain disabled if the selected escrow does not expose timeout recovery.
 
-Live Sepolia smoke checks completed Classic and Daily wins, a two-player [Challenge resolution](https://sepolia.etherscan.io/tx/0x8d16b5456f93b13e65655ddc6d5f0819ff63e7a01f83446ed1d2e7d2106ca4e5), and a two-player [Duel settlement](https://sepolia.etherscan.io/tx/0x4090dfc1d20901b5867555379d71b7933ed10447a01582c34e2e5970fb7b1579). The Duel check included public test cUSD minting, confidential deposits, proof verification for each deposit and game result, and settlement.
+Live Sepolia smoke checks completed sponsored and [player-paid Classic wins](https://sepolia.etherscan.io/tx/0x75f2a0c876015090a82e0b895ede0c07374c6a5d0357b7662c0dd0cbdd391761), Daily wins, a two-player [Challenge resolution](https://sepolia.etherscan.io/tx/0x8d16b5456f93b13e65655ddc6d5f0819ff63e7a01f83446ed1d2e7d2106ca4e5), and a two-player [Duel settlement](https://sepolia.etherscan.io/tx/0x4090dfc1d20901b5867555379d71b7933ed10447a01582c34e2e5970fb7b1579). The Duel check included public test cUSD minting, confidential deposits, proof verification for each deposit and game result, and settlement.
 
 ## Development notes
 

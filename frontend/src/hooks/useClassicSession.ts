@@ -6,7 +6,7 @@ import { useAccount, usePublicClient, useWalletClient, useWriteContract } from "
 import { CHAIN_IDS } from "@/config/chains";
 import { colorSnapArcadeAbi, colorSnapGaslessArcadeAbi, SEPOLIA_CONTRACTS, SEPOLIA_CHAIN_ID } from "@/contracts";
 import { createArcadePermit, decryptClassicValues, decryptPublicBooleanWithProof, encryptArcadeSolution, prepareFhevmRuntime } from "@/lib/zama/classic-fhe";
-import { relayArcade } from "@/lib/arcade-relay";
+import { ArcadeSponsorUnavailableError, arcadeSponsorAvailable, relayArcade } from "@/lib/arcade-relay";
 import { errorText, notify, useMessageToast } from "@/lib/notifications";
 
 type Phase = "idle" | "creating" | "revealing" | "playing" | "submitting" | "decrypting" | "won" | "lost" | "error";
@@ -41,12 +41,26 @@ export function useClassicSession() {
   const [completedGames, setCompletedGames] = useState(0);
   const [points, setPoints] = useState(0);
   const [legacyPending, setLegacyPending] = useState<bigint>();
+  const [sponsored, setSponsored] = useState<boolean | null>(null);
   const [message, setMessage] = useState("Create a puzzle to begin.");
   useMessageToast(message, phase);
   const gasless = SEPOLIA_CONTRACTS.gaslessArcade !== "0x0000000000000000000000000000000000000000";
   const contractAddress = gasless ? SEPOLIA_CONTRACTS.gaslessArcade : SEPOLIA_CONTRACTS.arcade;
   const contractAbi = gasless ? colorSnapGaslessArcadeAbi : colorSnapArcadeAbi;
   const key = address ? `colorsnap:classic:${SEPOLIA_CHAIN_ID}:${contractAddress.toLowerCase()}:${address.toLowerCase()}` : "";
+
+  useEffect(() => {
+    if (!gasless) { setSponsored(false); return; }
+    let active = true;
+    void arcadeSponsorAvailable().then(available => { if (active) setSponsored(available); });
+    return () => { active = false; };
+  }, [gasless]);
+
+  const canSponsor = useCallback(async (): Promise<boolean> => {
+    const available = gasless && await arcadeSponsorAvailable();
+    setSponsored(available);
+    return available;
+  }, [gasless]);
 
   const save = useCallback((saved: Saved) => { if (key) localStorage.setItem(key, JSON.stringify(saved)); }, [key]);
   const loadStats = useCallback(async () => {
@@ -90,9 +104,12 @@ export function useClassicSession() {
       const proof = await decryptPublicBooleanWithProof({ publicClient, ciphertext });
       solved = proof.solved;
       setMessage("Recording your verified Classic result…");
-      const hash = gasless && address
-        ? await relayArcade({ action: "finalize", player: address, gameId: gameId.toString(), cleartexts: proof.cleartexts.map(String), proof: proof.decryptionProof })
-        : await writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "finalizeResult", args: [gameId, [...proof.cleartexts], proof.decryptionProof], chainId: SEPOLIA_CHAIN_ID });
+      const payGas = () => writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "finalizeResult", args: [gameId, [...proof.cleartexts], proof.decryptionProof], chainId: SEPOLIA_CHAIN_ID, gas: BigInt(1_500_000) });
+      let hash: Hex;
+      if (address && await canSponsor()) {
+        try { hash = await relayArcade({ action: "finalize", player: address, gameId: gameId.toString(), cleartexts: proof.cleartexts.map(String), proof: proof.decryptionProof }); }
+        catch (error) { if (!(error instanceof ArcadeSponsorUnavailableError)) throw error; setSponsored(false); hash = await payGas(); }
+      } else hash = await payGas();
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Result proof was not accepted.");
       await readEventually(
@@ -103,7 +120,7 @@ export function useClassicSession() {
     }
     await loadStats();
     setPhase(solved ? "won" : "lost"); setMessage(solved ? "The confidential referee verified your match." : "The pattern did not match. Try another puzzle.");
-  }, [address, publicClient, contractAddress, contractAbi, writeContractAsync, loadStats, gasless]);
+  }, [address, publicClient, contractAddress, contractAbi, writeContractAsync, loadStats, canSponsor]);
 
   useEffect(() => {
     setLegacyPending(undefined);
@@ -186,10 +203,15 @@ export function useClassicSession() {
       setHasPattern(false);
       setPhase("creating"); setMessage("Loading the private game engine…");
       await prepareFhevmRuntime();
-      setMessage(gasless ? "Sign one private reveal permit to create your puzzle." : "Approve puzzle creation in your wallet.");
-      const hash = gasless
-        ? await relayArcade({ action: "create", player: address, permit: await createArcadePermit({ publicClient, walletClient, playerAddress: address, contractAddress }) })
-        : await writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "createClassicGame", chainId: SEPOLIA_CHAIN_ID });
+      const payGas = () => writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "createClassicGame", chainId: SEPOLIA_CHAIN_ID, gas: BigInt(8_000_000) });
+      const useSponsor = await canSponsor();
+      setMessage(useSponsor ? "Sign one private reveal permit to create your puzzle." : "Approve puzzle creation with your Sepolia gas.");
+      let hash: Hex;
+      if (useSponsor) {
+        const permit = await createArcadePermit({ publicClient, walletClient, playerAddress: address, contractAddress });
+        try { hash = await relayArcade({ action: "create", player: address, permit }); }
+        catch (error) { if (!(error instanceof ArcadeSponsorUnavailableError)) throw error; setSponsored(false); setMessage("Sponsor unavailable. Approve puzzle creation with your Sepolia gas."); hash = await payGas(); }
+      } else hash = await payGas();
       save({ pending: hash, pendingType: "create" }); setMessage("Waiting for Sepolia confirmation…");
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Puzzle creation reverted.");
@@ -204,11 +226,17 @@ export function useClassicSession() {
     if (!id || !address || !publicClient || !walletClient) return;
     try {
       setPhase("submitting"); setMessage("Encrypting your arrangement…");
-      const sender = gasless ? await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "relayer" }) as Hex : address;
-      const encrypted = await encryptArcadeSolution({ publicClient, contractAddress, playerAddress: sender, bottleIds: pieces });
-      setMessage(gasless ? "Sign one gasless arrangement approval." : "Approve encrypted submission in your wallet.");
+      const useSponsor = await canSponsor();
+      const payGas = async () => {
+        setMessage("Approve encrypted submission with your Sepolia gas.");
+        const ownInput = await encryptArcadeSolution({ publicClient, contractAddress, playerAddress: address, bottleIds: pieces });
+        return writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "submitSolution", args: [id, ownInput.handles, ownInput.inputProof], chainId: SEPOLIA_CHAIN_ID, gas: BigInt(8_000_000) });
+      };
       let hash: Hex;
-      if (gasless) {
+      if (useSponsor) {
+        const sender = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "relayer" }) as Hex;
+        const encrypted = await encryptArcadeSolution({ publicClient, contractAddress, playerAddress: sender, bottleIds: pieces });
+        setMessage("Sign one gasless arrangement approval.");
         const nonce = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "nonces", args: [address] }) as bigint;
         const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
         const inputHash = keccak256(encodeAbiParameters(parseAbiParameters("bytes32[], bytes32"), [[...encrypted.handles], keccak256(encrypted.inputProof)]));
@@ -216,10 +244,9 @@ export function useClassicSession() {
           { name: "player", type: "address" }, { name: "gameId", type: "uint256" }, { name: "inputHash", type: "bytes32" },
           { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" },
         ] }, primaryType: "SubmitSolution", message: { player: address, gameId: id, inputHash, nonce, deadline } });
-        hash = await relayArcade({ action: "submit", player: address, gameId: id.toString(), handles: encrypted.handles, proof: encrypted.inputProof, deadline: deadline.toString(), signature });
-      } else {
-        hash = await writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "submitSolution", args: [id, encrypted.handles, encrypted.inputProof], chainId: SEPOLIA_CHAIN_ID });
-      }
+        try { hash = await relayArcade({ action: "submit", player: address, gameId: id.toString(), handles: encrypted.handles, proof: encrypted.inputProof, deadline: deadline.toString(), signature }); }
+        catch (error) { if (!(error instanceof ArcadeSponsorUnavailableError)) throw error; setSponsored(false); hash = await payGas(); }
+      } else hash = await payGas();
       save({ id: id.toString(), pending: hash, pendingType: "submit" }); setMessage("Waiting for Sepolia confirmation…");
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Submission reverted.");
@@ -257,7 +284,12 @@ export function useClassicSession() {
       setMessage("Verifying your earlier Classic result…");
       const ciphertext = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getPublicResultCiphertext", args: [legacyPending] }) as Hex;
       const proof = await decryptPublicBooleanWithProof({ publicClient, ciphertext });
-      const hash = await relayArcade({ action: "finalizeLegacy", player: address, gameId: legacyPending.toString(), cleartexts: proof.cleartexts.map(String), proof: proof.decryptionProof });
+      const payGas = () => writeContractAsync({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "finalizeLegacyResult", args: [legacyPending, [...proof.cleartexts], proof.decryptionProof], chainId: SEPOLIA_CHAIN_ID, gas: BigInt(1_500_000) });
+      let hash: Hex;
+      if (await canSponsor()) {
+        try { hash = await relayArcade({ action: "finalizeLegacy", player: address, gameId: legacyPending.toString(), cleartexts: proof.cleartexts.map(String), proof: proof.decryptionProof }); }
+        catch (error) { if (!(error instanceof ArcadeSponsorUnavailableError)) throw error; setSponsored(false); hash = await payGas(); }
+      } else hash = await payGas();
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Earlier result could not be recorded.");
       setLegacyPending(undefined);
@@ -267,5 +299,5 @@ export function useClassicSession() {
   }
 
   function reset() { save({ dismissed: true }); setId(undefined); setTarget([]); setHasPattern(false); setPieces(Array.from({ length: nextSize }, (_, i) => i)); setSelected(undefined); setPhase("idle"); setMessage("Create a puzzle to begin."); }
-  return { id, target, hasPattern, pieces, selected, size: id ? size : nextSize, completedGames, points, legacyPending, phase, message, choose, create, submit, recover, settleLegacy, reset };
+  return { id, target, hasPattern, pieces, selected, size: id ? size : nextSize, completedGames, points, legacyPending, sponsored, phase, message, choose, create, submit, recover, settleLegacy, reset };
 }
