@@ -116,7 +116,7 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         require(cleartexts.length == 1 && cleartexts[0] <= 1, "Invalid result");
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(g.encryptedSolved);
-        FHE.checkSignatures(handles, abi.encode(cleartexts), proof);
+        FHE.checkSignatures(handles, abi.encode(cleartexts[0] == 1), proof);
         g.finalized = true;
         g.solved = cleartexts[0] == 1;
         completedGames[g.player]++;

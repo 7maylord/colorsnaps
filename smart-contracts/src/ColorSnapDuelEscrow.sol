@@ -124,7 +124,7 @@ contract ColorSnapDuelEscrow is ZamaEthereumConfig, IERC7984Receiver {
         require(cleartexts.length == 1 && cleartexts[0] <= 1, "Invalid deposit result");
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(d.depositMatchesStake[index]);
-        FHE.checkSignatures(handles, abi.encode(cleartexts), proof);
+        FHE.checkSignatures(handles, abi.encode(cleartexts[0] == 1), proof);
         d.depositFinalized[index] = true;
         bool accepted = cleartexts[0] == 1;
         if (!accepted) {

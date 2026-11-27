@@ -115,7 +115,7 @@ contract ColorSnapDaily is ZamaEthereumConfig {
 
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(p.encryptedSolved);
-        FHE.checkSignatures(handles, abi.encode(cleartexts), proof);
+        FHE.checkSignatures(handles, abi.encode(cleartexts[0] == 1), proof);
         p.finalized = true;
         p.solved = cleartexts[0] == 1;
         emit DailyResultFinalized(day, player, p.solved);

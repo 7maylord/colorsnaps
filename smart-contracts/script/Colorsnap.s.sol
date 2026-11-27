@@ -9,7 +9,7 @@ import {ColorSnapDuelEscrow} from "../src/ColorSnapDuelEscrow.sol";
 import {ColorSnapDuel} from "../src/ColorSnapDuel.sol";
 import {ColorSnapPlayerRegistry} from "../src/ColorSnapPlayerRegistry.sol";
 import {ColorSnapArcade, IColorSnapDailyResults} from "../src/ColorSnapArcade.sol";
-import {ColorSnapArcadeGasless, IColorSnapArcadeLegacy} from "../src/ColorSnapArcadeGasless.sol";
+import {ColorSnapArcadeGasless, IColorSnapArcadeLegacy, IGaslessDailyResults} from "../src/ColorSnapArcadeGasless.sol";
 import {ERC7984Mock} from "@openzeppelin/confidential-contracts/mocks/token/ERC7984Mock.sol";
 
 /// @notice Deploy script for the confidential game engine on Sepolia (FHEVM).
@@ -43,10 +43,50 @@ contract ColorSnapScript is Script {
             require(block.chainid == 11155111, "Arcade upgrade is Sepolia only");
             vm.startBroadcast(deployerPrivateKey);
             gaslessArcade = new ColorSnapArcadeGasless(
-                IColorSnapArcadeLegacy(vm.envAddress("EXISTING_ARCADE_ADDRESS")), vm.envAddress("ARCADE_RELAYER_ADDRESS")
+                IColorSnapArcadeLegacy(vm.envAddress("EXISTING_ARCADE_ADDRESS")),
+                IGaslessDailyResults(vm.envAddress("EXISTING_DAILY_ADDRESS")),
+                vm.envAddress("ARCADE_RELAYER_ADDRESS")
             );
             vm.stopBroadcast();
             console.log("UPGRADED: ColorSnapArcadeGasless:", address(gaslessArcade));
+            return;
+        }
+
+        if (vm.envOr("RESULTS_ONLY", false)) {
+            require(block.chainid == 11155111, "Results upgrade is Sepolia only");
+            testToken = ERC7984Mock(vm.envAddress("EXISTING_TEST_TOKEN_ADDRESS"));
+            vm.startBroadcast(deployerPrivateKey);
+            daily = new ColorSnapDaily();
+            challenge = new ColorSnapChallenge();
+            gaslessArcade = new ColorSnapArcadeGasless(
+                IColorSnapArcadeLegacy(vm.envAddress("EXISTING_ARCADE_ADDRESS")),
+                IGaslessDailyResults(address(daily)),
+                vm.envAddress("ARCADE_RELAYER_ADDRESS")
+            );
+            duelEscrow = new ColorSnapDuelEscrow(testToken, TEST_DUEL_STAKE);
+            duel = new ColorSnapDuel(duelEscrow);
+            duelEscrow.setReferee(address(duel));
+            vm.stopBroadcast();
+            console.log("UPGRADED: ColorSnapDaily:", address(daily));
+            console.log("UPGRADED: ColorSnapChallenge:", address(challenge));
+            console.log("UPGRADED: ColorSnapArcadeGasless:", address(gaslessArcade));
+            console.log("UPGRADED: ColorSnapDuelEscrow:", address(duelEscrow));
+            console.log("UPGRADED: ColorSnapDuel:", address(duel));
+            return;
+        }
+
+        if (vm.envOr("MATCHES_ONLY", false)) {
+            require(block.chainid == 11155111, "Matches upgrade is Sepolia only");
+            testToken = ERC7984Mock(vm.envAddress("EXISTING_TEST_TOKEN_ADDRESS"));
+            vm.startBroadcast(deployerPrivateKey);
+            challenge = new ColorSnapChallenge();
+            duelEscrow = new ColorSnapDuelEscrow(testToken, TEST_DUEL_STAKE);
+            duel = new ColorSnapDuel(duelEscrow);
+            duelEscrow.setReferee(address(duel));
+            vm.stopBroadcast();
+            console.log("UPGRADED: ColorSnapChallenge:", address(challenge));
+            console.log("UPGRADED: ColorSnapDuelEscrow:", address(duelEscrow));
+            console.log("UPGRADED: ColorSnapDuel:", address(duel));
             return;
         }
 
@@ -80,7 +120,9 @@ contract ColorSnapScript is Script {
         challenge = new ColorSnapChallenge();
         daily = new ColorSnapDaily();
         arcade = new ColorSnapArcade(IColorSnapDailyResults(address(daily)));
-        gaslessArcade = new ColorSnapArcadeGasless(IColorSnapArcadeLegacy(address(arcade)), vm.envAddress("ARCADE_RELAYER_ADDRESS"));
+        gaslessArcade = new ColorSnapArcadeGasless(
+            IColorSnapArcadeLegacy(address(arcade)), IGaslessDailyResults(address(daily)), vm.envAddress("ARCADE_RELAYER_ADDRESS")
+        );
         playerRegistry = new ColorSnapPlayerRegistry();
         // ERC7984Mock deliberately leaves $_mint(address,uint64) public.
         // It is a Sepolia-only test cUSD so players can obtain funds without

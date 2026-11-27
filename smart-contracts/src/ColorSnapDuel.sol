@@ -96,6 +96,14 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         return d.solved[i];
     }
 
+    function getPlayerResult(uint256 duelId, address player)
+        external view returns (bool submitted, bool finalized, bool solved, uint256 submittedAt)
+    {
+        Duel storage d = duels[duelId];
+        uint256 i = _index(d, player);
+        return (d.submitted[i], d.finalized[i], d.clearSolved[i], d.submittedAt[i]);
+    }
+
     function finalizeResult(uint256 duelId, address player, uint256[] calldata cleartexts, bytes calldata proof)
         external
     {
@@ -105,7 +113,7 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         require(cleartexts.length == 1 && cleartexts[0] <= 1, "Invalid result");
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(d.solved[i]);
-        FHE.checkSignatures(handles, abi.encode(cleartexts), proof);
+        FHE.checkSignatures(handles, abi.encode(cleartexts[0] == 1), proof);
         d.finalized[i] = true;
         d.clearSolved[i] = cleartexts[0] == 1;
         emit ResultFinalized(duelId, player, d.clearSolved[i]);

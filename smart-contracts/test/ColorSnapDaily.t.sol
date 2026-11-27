@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 pragma solidity ^0.8.27;
 
-import {FhevmTest} from "forge-fhevm/FhevmTest.sol";
+import {FhevmScalarProofTest} from "./FhevmScalarProofTest.sol";
 import {ColorSnapDaily} from "../src/ColorSnapDaily.sol";
 import {FHE, ebool, euint8, externalEuint8} from "@fhevm/solidity/lib/FHE.sol";
 import {InputProofHelper} from "forge-fhevm/InputProofHelper.sol";
 import {FheType} from "@fhevm/host-contracts/contracts/shared/FheType.sol";
 import {aclAdd, inputVerifierAdd} from "@fhevm/host-contracts/addresses/FHEVMHostAddresses.sol";
 
-contract ColorSnapDailyTest is FhevmTest {
+contract ColorSnapDailyTest is FhevmScalarProofTest {
     ColorSnapDaily internal daily;
     address internal dailyAddress;
     Account internal alice;
@@ -75,7 +75,7 @@ contract ColorSnapDailyTest is FhevmTest {
         ebool result = daily.getPublicResultCiphertext(day, player);
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(result);
-        (uint256[] memory cleartexts, bytes memory proof) = publicDecrypt(handles);
+        (uint256[] memory cleartexts, bytes memory proof) = publicDecryptBool(handles);
         daily.finalizeResult(day, player, cleartexts, proof);
     }
 

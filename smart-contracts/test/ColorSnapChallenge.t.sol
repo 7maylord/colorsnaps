@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 pragma solidity ^0.8.27;
 
-import {FhevmTest} from "forge-fhevm/FhevmTest.sol";
+import {FhevmScalarProofTest} from "./FhevmScalarProofTest.sol";
 import {ColorSnapChallenge} from "../src/ColorSnapChallenge.sol";
 import {FHE, ebool, euint8, externalEuint8} from "@fhevm/solidity/lib/FHE.sol";
 import {InputProofHelper} from "forge-fhevm/InputProofHelper.sol";
@@ -11,7 +11,7 @@ import {aclAdd, inputVerifierAdd} from "@fhevm/host-contracts/addresses/FHEVMHos
 /// @notice Proves the competitive mode's two privacy boundaries: both players
 /// can privately decrypt the shared puzzle, while only a proof-verified
 /// win/loss boolean becomes public for resolution.
-contract ColorSnapChallengeTest is FhevmTest {
+contract ColorSnapChallengeTest is FhevmScalarProofTest {
     ColorSnapChallenge internal challenge;
     address internal challengeAddress;
     Account internal alice;
@@ -78,7 +78,7 @@ contract ColorSnapChallengeTest is FhevmTest {
         ebool result = challenge.getPublicResultCiphertext(challengeId, player);
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(result);
-        (uint256[] memory cleartexts, bytes memory proof) = publicDecrypt(handles);
+        (uint256[] memory cleartexts, bytes memory proof) = publicDecryptBool(handles);
         challenge.finalizeResult(challengeId, player, cleartexts, proof);
     }
 

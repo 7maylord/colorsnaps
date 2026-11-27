@@ -16,6 +16,13 @@ interface IColorSnapArcadeLegacy {
     function completedGames(address player) external view returns (uint256);
     function playerCount() external view returns (uint256);
     function getLeaderboard(uint256 offset, uint256 limit) external view returns (LegacyEntry[] memory);
+    function getGame(uint256 gameId) external view returns (address, uint8, uint8, uint256, bool, bool);
+    function getPublicResultCiphertext(uint256 gameId) external view returns (ebool);
+}
+
+interface IGaslessDailyResults {
+    function getPlayerResult(uint256 day, address player)
+        external view returns (bool joined, bool submitted, bool finalized, bool solved, uint256 submittedAt);
 }
 
 struct LegacyEntry { address player; uint256 points; uint256 completedGames; }
@@ -36,26 +43,32 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
     struct LeaderboardEntry { address player; uint256 points; uint256 completedGames; }
 
     IColorSnapArcadeLegacy public immutable legacy;
+    IGaslessDailyResults public immutable daily;
     address public immutable relayer;
     bytes32 public constant SUBMIT_TYPEHASH = keccak256("SubmitSolution(address player,uint256 gameId,bytes32 inputHash,uint256 nonce,uint256 deadline)");
     uint256 public nextGameId = 1;
     mapping(address => uint256) public nonces;
     mapping(bytes32 => bool) public usedCreatePermits;
+    mapping(uint256 => bool) public legacyFinalized;
     mapping(uint256 => Game) private games;
     mapping(address => uint256[]) private playerGames;
     mapping(address => uint256) public completedGames;
     mapping(address => uint256) public points;
+    mapping(uint256 => mapping(address => bool)) public dailyClaimed;
     address[] private players;
     mapping(address => bool) private registered;
 
     event GameCreated(uint256 indexed gameId, address indexed player, uint8 size);
     event SolutionSubmitted(uint256 indexed gameId, address indexed player);
     event ClassicFinalized(uint256 indexed gameId, address indexed player, bool solved, uint256 totalPoints);
+    event LegacyClassicFinalized(uint256 indexed gameId, address indexed player, bool solved, uint256 totalPoints);
+    event DailyClaimed(uint256 indexed day, address indexed player, uint256 totalPoints);
     event GameEnded(uint256 indexed gameId, address indexed player);
 
-    constructor(IColorSnapArcadeLegacy legacy_, address relayer_) EIP712("ColorSnap Arcade", "1") {
-        require(address(legacy_) != address(0) && relayer_ != address(0), "Invalid configuration");
+    constructor(IColorSnapArcadeLegacy legacy_, IGaslessDailyResults daily_, address relayer_) EIP712("ColorSnap Arcade", "1") {
+        require(address(legacy_) != address(0) && address(daily_) != address(0) && relayer_ != address(0), "Invalid configuration");
         legacy = legacy_;
+        daily = daily_;
         relayer = relayer_;
     }
 
@@ -164,12 +177,37 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         require(cleartexts.length == 1 && cleartexts[0] <= 1, "Invalid result");
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(g.encryptedSolved);
-        FHE.checkSignatures(handles, abi.encode(cleartexts), proof);
+        FHE.checkSignatures(handles, abi.encode(cleartexts[0] == 1), proof);
         g.finalized = true;
         g.solved = cleartexts[0] == 1;
         completedGames[g.player]++;
         if (g.solved) points[g.player] += 10;
         emit ClassicFinalized(gameId, g.player, g.solved, totalPoints(g.player));
+    }
+
+    /// @notice Settles submitted games on the earlier Arcade whose finalizer used incompatible proof encoding.
+    function finalizeLegacyResult(uint256 gameId, uint256[] calldata cleartexts, bytes calldata proof) external {
+        (address player,, uint8 status,, bool finalized,) = legacy.getGame(gameId);
+        require(player != address(0) && status == 2 && !finalized && !legacyFinalized[gameId], "Legacy result unavailable");
+        require(cleartexts.length == 1 && cleartexts[0] <= 1, "Invalid result");
+        bytes32[] memory handles = new bytes32[](1);
+        handles[0] = FHE.toBytes32(legacy.getPublicResultCiphertext(gameId));
+        FHE.checkSignatures(handles, abi.encode(cleartexts[0] == 1), proof);
+        legacyFinalized[gameId] = true;
+        completedGames[player]++;
+        if (cleartexts[0] == 1) points[player] += 10;
+        _register(player);
+        emit LegacyClassicFinalized(gameId, player, cleartexts[0] == 1, totalPoints(player));
+    }
+
+    function claimDaily(uint256 day) external {
+        require(!dailyClaimed[day][msg.sender], "Daily already claimed");
+        (,, bool finalized, bool solved,) = daily.getPlayerResult(day, msg.sender);
+        require(finalized && solved, "No verified Daily win");
+        dailyClaimed[day][msg.sender] = true;
+        _register(msg.sender);
+        points[msg.sender] += 20;
+        emit DailyClaimed(day, msg.sender, totalPoints(msg.sender));
     }
 
     function endGame(uint256 gameId) external {

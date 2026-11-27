@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 pragma solidity ^0.8.27;
 
-import {FhevmTest} from "forge-fhevm/FhevmTest.sol";
+import {FhevmScalarProofTest} from "./FhevmScalarProofTest.sol";
 import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ERC7984Mock} from "@openzeppelin/confidential-contracts/mocks/token/ERC7984Mock.sol";
 import {ColorSnapDuelEscrow} from "../src/ColorSnapDuelEscrow.sol";
 
-contract ColorSnapDuelEscrowTest is FhevmTest {
+contract ColorSnapDuelEscrowTest is FhevmScalarProofTest {
     uint64 internal constant STAKE = 100;
     ERC7984Mock internal token;
     ColorSnapDuelEscrow internal escrow;
@@ -41,7 +41,7 @@ contract ColorSnapDuelEscrowTest is FhevmTest {
         ebool result = escrow.getDepositMatchCiphertext(duelId, player);
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(result);
-        (uint256[] memory cleartexts, bytes memory proof) = publicDecrypt(handles);
+        (uint256[] memory cleartexts, bytes memory proof) = publicDecryptBool(handles);
         escrow.finalizeDeposit(duelId, player, cleartexts, proof);
     }
 

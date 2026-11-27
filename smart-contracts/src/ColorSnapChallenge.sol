@@ -143,7 +143,7 @@ contract ColorSnapChallenge is ZamaEthereumConfig {
         require(cleartexts.length == 1 && cleartexts[0] <= 1, "Invalid result");
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(c.solved[playerIndex]);
-        FHE.checkSignatures(handles, abi.encode(cleartexts), decryptionProof);
+        FHE.checkSignatures(handles, abi.encode(cleartexts[0] == 1), decryptionProof);
         c.finalized[playerIndex] = true;
         c.clearSolved[playerIndex] = cleartexts[0] == 1;
         emit ResultFinalized(challengeId, player, cleartexts[0] == 1);
@@ -157,6 +157,14 @@ contract ColorSnapChallenge is ZamaEthereumConfig {
         uint256 playerIndex = _playerIndex(c, player);
         require(c.submitted[playerIndex], "Solution not submitted");
         return c.solved[playerIndex];
+    }
+
+    function getPlayerResult(uint256 challengeId, address player)
+        external view returns (bool submitted, bool finalized, bool solved, uint256 submittedAt)
+    {
+        Challenge storage c = challenges[challengeId];
+        uint256 i = _playerIndex(c, player);
+        return (c.submitted[i], c.finalized[i], c.clearSolved[i], c.submittedAt[i]);
     }
 
     /// @notice Resolves only after both results are proof-verified, or once

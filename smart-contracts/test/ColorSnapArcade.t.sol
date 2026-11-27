@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 pragma solidity ^0.8.27;
 
-import {FhevmTest} from "forge-fhevm/FhevmTest.sol";
+import {FhevmScalarProofTest} from "./FhevmScalarProofTest.sol";
 import {stdStorage, StdStorage} from "forge-std/StdStorage.sol";
 import {ColorSnapArcade, IColorSnapDailyResults} from "../src/ColorSnapArcade.sol";
 import {FHE, ebool, euint8, externalEuint8} from "@fhevm/solidity/lib/FHE.sol";
@@ -17,7 +17,7 @@ contract DailyResultStub is IColorSnapDailyResults {
     }
 }
 
-contract ColorSnapArcadeTest is FhevmTest {
+contract ColorSnapArcadeTest is FhevmScalarProofTest {
     using stdStorage for StdStorage;
     ColorSnapArcade internal arcade;
     DailyResultStub internal daily;
@@ -66,7 +66,7 @@ contract ColorSnapArcadeTest is FhevmTest {
         ebool result = arcade.getPublicResultCiphertext(id);
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = FHE.toBytes32(result);
-        (uint256[] memory cleartexts, bytes memory proof) = publicDecrypt(handles);
+        (uint256[] memory cleartexts, bytes memory proof) = publicDecryptBool(handles);
         arcade.finalizeResult(id, cleartexts, proof);
     }
 
