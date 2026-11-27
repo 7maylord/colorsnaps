@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Address } from "viem";
 import { usePublicClient } from "wagmi";
-import { colorSnapArcadeAbi, colorSnapPlayerRegistryAbi, SEPOLIA_CHAIN_ID, SEPOLIA_CONTRACTS } from "@/contracts";
+import { colorSnapGaslessArcadeAbi, colorSnapPlayerRegistryAbi, SEPOLIA_CHAIN_ID, SEPOLIA_CONTRACTS } from "@/contracts";
 import { PointerLight } from "@/components/Visuals";
 import WalletConnectButton from "@/components/WalletConnectButton";
 import { errorText, notify } from "@/lib/notifications";
@@ -24,7 +24,7 @@ export default function LeaderboardPage() {
     setLoading(true);
     setFailed(false);
     try {
-      const entries = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getLeaderboard", args: [offset, PAGE_SIZE] }) as { player: Address; points: bigint; completedGames: bigint }[];
+      const entries = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "getLeaderboard", args: [offset, PAGE_SIZE] }) as { player: Address; points: bigint; completedGames: bigint }[];
       const ranked = await Promise.all(entries.map(async entry => {
         let name = "";
         try { name = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.playerRegistry, abi: colorSnapPlayerRegistryAbi, functionName: "names", args: [entry.player] }) as string; }

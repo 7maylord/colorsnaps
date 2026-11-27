@@ -62,6 +62,71 @@ export async function createClassicFheClient(publicClient: PublicClient) {
   return fhevm;
 }
 
+async function reusableDecryptionPermit(parameters: {
+  readonly publicClient: PublicClient;
+  readonly walletClient: WalletClient;
+  readonly playerAddress: Hex;
+  readonly contractAddress: Hex;
+}) {
+  const { publicClient, walletClient, playerAddress, contractAddress } = parameters;
+  const fhevm = await createClassicFheClient(publicClient);
+  const key = `colorsnap:permit:11155111:${contractAddress.toLowerCase()}:${playerAddress.toLowerCase()}`;
+  const saved = sessionStorage.getItem(key);
+  if (saved) {
+    try {
+      const cached = JSON.parse(saved) as {
+        transport: { publicKey: string; privateKey: string; tkmsVersion?: string };
+        permit: Parameters<typeof fhevm.parseSignedDecryptionPermit>[0]["serializedPermit"];
+      };
+      const transportKeyPair = await fhevm.parseTransportKeyPair(cached.transport);
+      const signedPermit = await fhevm.parseSignedDecryptionPermit({ serializedPermit: cached.permit, transportKeyPair });
+      signedPermit.assertNotExpired();
+      if (signedPermit.signerAddress.toLowerCase() !== playerAddress.toLowerCase()) throw new Error("Permit belongs to a different wallet.");
+      return { fhevm, transportKeyPair, signedPermit };
+    } catch {
+      sessionStorage.removeItem(key);
+    }
+  }
+
+  return signFreshDecryptionPermit(parameters, fhevm, key);
+}
+
+async function signFreshDecryptionPermit(parameters: {
+  readonly publicClient: PublicClient;
+  readonly walletClient: WalletClient;
+  readonly playerAddress: Hex;
+  readonly contractAddress: Hex;
+}, fhevm: Awaited<ReturnType<typeof createClassicFheClient>>, key: string) {
+  const { walletClient, playerAddress, contractAddress } = parameters;
+  const transportKeyPair = await fhevm.generateTransportKeyPair();
+  const signedPermit = await fhevm.signDecryptionPermit({
+    contractAddresses: [contractAddress],
+    startTimestamp: Math.floor(Date.now() / 1000),
+    durationSeconds: PERMIT_DURATION_SECONDS,
+    signerAddress: playerAddress,
+    signer: walletClient,
+    transportKeyPair,
+  });
+  sessionStorage.setItem(key, JSON.stringify({
+    transport: await fhevm.serializeTransportKeyPair({ transportKeyPair }),
+    permit: await fhevm.serializeSignedDecryptionPermit({ signedPermit }),
+  }));
+  return { fhevm, transportKeyPair, signedPermit };
+}
+
+/** A fresh permit is the one wallet approval for creating a sponsored puzzle. */
+export async function createArcadePermit(parameters: {
+  readonly publicClient: PublicClient;
+  readonly walletClient: WalletClient;
+  readonly playerAddress: Hex;
+  readonly contractAddress: Hex;
+}) {
+  const fhevm = await createClassicFheClient(parameters.publicClient);
+  const key = `colorsnap:permit:11155111:${parameters.contractAddress.toLowerCase()}:${parameters.playerAddress.toLowerCase()}`;
+  const { signedPermit } = await signFreshDecryptionPermit(parameters, fhevm, key);
+  return fhevm.serializeSignedDecryptionPermit({ signedPermit });
+}
+
 export async function encryptClassicSolution(parameters: {
   readonly publicClient: PublicClient;
   readonly contractAddress: Hex;
@@ -118,16 +183,7 @@ export async function decryptClassicValues(parameters: {
   const { publicClient, walletClient, playerAddress, contractAddress, ciphertexts } = parameters;
   if (ciphertexts.length === 0) throw new Error("No encrypted values were provided for decryption.");
 
-  const fhevm = await createClassicFheClient(publicClient);
-  const transportKeyPair = await fhevm.generateTransportKeyPair();
-  const signedPermit = await fhevm.signDecryptionPermit({
-    contractAddresses: [contractAddress],
-    startTimestamp: Math.floor(Date.now() / 1000),
-    durationSeconds: PERMIT_DURATION_SECONDS,
-    signerAddress: playerAddress,
-    signer: walletClient,
-    transportKeyPair,
-  });
+  const { fhevm, transportKeyPair, signedPermit } = await reusableDecryptionPermit(parameters);
   const values = await fhevm.decryptValues({
     encryptedValues: ciphertexts,
     contractAddress,
@@ -151,16 +207,7 @@ export async function decryptClassicBoolean(parameters: {
   readonly ciphertext: Hex;
 }): Promise<boolean> {
   const { publicClient, walletClient, playerAddress, contractAddress, ciphertext } = parameters;
-  const fhevm = await createClassicFheClient(publicClient);
-  const transportKeyPair = await fhevm.generateTransportKeyPair();
-  const signedPermit = await fhevm.signDecryptionPermit({
-    contractAddresses: [contractAddress],
-    startTimestamp: Math.floor(Date.now() / 1000),
-    durationSeconds: PERMIT_DURATION_SECONDS,
-    signerAddress: playerAddress,
-    signer: walletClient,
-    transportKeyPair,
-  });
+  const { fhevm, transportKeyPair, signedPermit } = await reusableDecryptionPermit(parameters);
   const value = await fhevm.decryptValue({
     encryptedValue: ciphertext,
     contractAddress,

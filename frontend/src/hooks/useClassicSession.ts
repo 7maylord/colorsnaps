@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { decodeEventLog, type Hex } from "viem";
+import { decodeEventLog, encodeAbiParameters, keccak256, parseAbiParameters, type Hex } from "viem";
 import { useAccount, usePublicClient, useWalletClient, useWriteContract } from "wagmi";
 import { CHAIN_IDS } from "@/config/chains";
-import { colorSnapArcadeAbi, SEPOLIA_CONTRACTS, SEPOLIA_CHAIN_ID } from "@/contracts";
-import { decryptClassicValues, decryptPublicBooleanWithProof, encryptArcadeSolution, prepareFhevmRuntime } from "@/lib/zama/classic-fhe";
+import { colorSnapArcadeAbi, colorSnapGaslessArcadeAbi, SEPOLIA_CONTRACTS, SEPOLIA_CHAIN_ID } from "@/contracts";
+import { createArcadePermit, decryptClassicValues, decryptPublicBooleanWithProof, encryptArcadeSolution, prepareFhevmRuntime } from "@/lib/zama/classic-fhe";
+import { relayArcade } from "@/lib/arcade-relay";
 import { errorText, notify, useMessageToast } from "@/lib/notifications";
 
 type Phase = "idle" | "creating" | "revealing" | "playing" | "submitting" | "decrypting" | "won" | "lost" | "error";
@@ -19,6 +20,7 @@ export function useClassicSession() {
   const { writeContractAsync } = useWriteContract();
   const [id, setId] = useState<bigint>();
   const [target, setTarget] = useState<number[]>([]);
+  const [hasPattern, setHasPattern] = useState(false);
   const [pieces, setPieces] = useState<number[]>(START);
   const [selected, setSelected] = useState<number>();
   const [phase, setPhase] = useState<Phase>("idle");
@@ -26,50 +28,72 @@ export function useClassicSession() {
   const [nextSize, setNextSize] = useState(5);
   const [completedGames, setCompletedGames] = useState(0);
   const [points, setPoints] = useState(0);
+  const [legacyPending, setLegacyPending] = useState<bigint>();
   const [message, setMessage] = useState("Create a puzzle to begin.");
   useMessageToast(message, phase);
-  const contractAddress = SEPOLIA_CONTRACTS.arcade;
+  const gasless = SEPOLIA_CONTRACTS.gaslessArcade !== "0x0000000000000000000000000000000000000000";
+  const contractAddress = gasless ? SEPOLIA_CONTRACTS.gaslessArcade : SEPOLIA_CONTRACTS.arcade;
+  const contractAbi = gasless ? colorSnapGaslessArcadeAbi : colorSnapArcadeAbi;
   const key = address ? `colorsnap:classic:${SEPOLIA_CHAIN_ID}:${contractAddress.toLowerCase()}:${address.toLowerCase()}` : "";
 
   const save = useCallback((saved: Saved) => { if (key) localStorage.setItem(key, JSON.stringify(saved)); }, [key]);
   const loadStats = useCallback(async () => {
     if (!address || !publicClient) return;
     const [completed, earned, nextSize] = await Promise.all([
-      publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "completedGames", args: [address] }) as Promise<bigint>,
-      publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "points", args: [address] }) as Promise<bigint>,
-      publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "nextPuzzleSize", args: [address] }) as Promise<number>,
+      publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: gasless ? "totalCompletedGames" : "completedGames", args: [address] }) as Promise<bigint>,
+      publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: gasless ? "totalPoints" : "points", args: [address] }) as Promise<bigint>,
+      publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "nextPuzzleSize", args: [address] }) as Promise<number>,
     ]);
     setCompletedGames(Number(completed)); setPoints(Number(earned)); setNextSize(Number(nextSize));
-  }, [address, publicClient, contractAddress]);
+  }, [address, publicClient, contractAddress, contractAbi, gasless]);
   const reveal = useCallback(async (gameId: bigint) => {
     if (!address || !publicClient || !walletClient) throw new Error("Wallet is not ready for private reveal.");
-    setPhase("revealing"); setMessage("Approve the private reveal in your wallet.");
-    const ciphertexts = await publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "getPuzzleCiphertexts", args: [gameId], account: address }) as readonly Hex[];
+    setHasPattern(false);
+    setPhase("revealing"); setMessage("Opening your private pattern…");
+    const ciphertexts = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPuzzleCiphertexts", args: [gameId], account: address }) as readonly Hex[];
     const values = await decryptClassicValues({ publicClient, walletClient, playerAddress: address, contractAddress, ciphertexts });
-    setSize(values.length); setTarget([...values]); setPieces(Array.from({ length: values.length }, (_, i) => i)); setSelected(undefined);
+    setSize(values.length); setTarget([...values]); setPieces(Array.from({ length: values.length }, (_, i) => i)); setSelected(undefined); setHasPattern(true);
     setMessage("Memorize your private pattern. It hides in three seconds.");
-  }, [address, publicClient, walletClient, contractAddress]);
+  }, [address, publicClient, walletClient, contractAddress, contractAbi]);
 
   const showResult = useCallback(async (gameId: bigint) => {
     if (!publicClient) throw new Error("Sepolia RPC is unavailable.");
     setPhase("decrypting"); setMessage("Verifying your encrypted result for points…");
-    const game = await publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "getGame", args: [gameId] }) as readonly [Hex, number, number, bigint, boolean, boolean];
+    const game = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getGame", args: [gameId] }) as readonly [Hex, number, number, bigint, boolean, boolean];
     let solved = game[5];
     if (!game[4]) {
-      const ciphertext = await publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "getPublicResultCiphertext", args: [gameId] }) as Hex;
+      const ciphertext = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPublicResultCiphertext", args: [gameId] }) as Hex;
       const proof = await decryptPublicBooleanWithProof({ publicClient, ciphertext });
       solved = proof.solved;
-      setMessage("Approve the result proof to receive Classic points.");
-      const hash = await writeContractAsync({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "finalizeResult", args: [gameId, [...proof.cleartexts], proof.decryptionProof], chainId: SEPOLIA_CHAIN_ID });
+      setMessage("Recording your verified Classic result…");
+      const hash = gasless && address
+        ? await relayArcade({ action: "finalize", player: address, gameId: gameId.toString(), cleartexts: proof.cleartexts.map(String), proof: proof.decryptionProof })
+        : await writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "finalizeResult", args: [gameId, [...proof.cleartexts], proof.decryptionProof], chainId: SEPOLIA_CHAIN_ID });
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Result proof was not accepted.");
     }
     await loadStats();
     setPhase(solved ? "won" : "lost"); setMessage(solved ? "The confidential referee verified your match." : "The pattern did not match. Try another puzzle.");
-  }, [publicClient, contractAddress, writeContractAsync, loadStats]);
+  }, [address, publicClient, contractAddress, contractAbi, writeContractAsync, loadStats, gasless]);
 
   useEffect(() => {
-    setId(undefined); setTarget([]); setPieces(START); setSelected(undefined); setPhase("idle"); setMessage("Create a puzzle to begin.");
+    setLegacyPending(undefined);
+    if (!gasless || !address || !publicClient) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const games = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getPlayerGames", args: [address] }) as bigint[];
+        for (const oldId of [...games].reverse()) {
+          const game = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getGame", args: [oldId] }) as readonly [Hex, number, number, bigint, boolean, boolean];
+          if (game[2] === 2 && !game[4]) { if (!cancelled) setLegacyPending(oldId); break; }
+        }
+      } catch { /* Earlier games remain available on chain. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [address, publicClient, gasless]);
+
+  useEffect(() => {
+    setId(undefined); setTarget([]); setHasPattern(false); setPieces(START); setSelected(undefined); setPhase("idle"); setMessage("Create a puzzle to begin.");
     if (!key || !publicClient || !address) return;
     void loadStats();
     let cancelled = false;
@@ -83,20 +107,20 @@ export function useClassicSession() {
           const receipt = await publicClient.waitForTransactionReceipt({ hash: saved.pending });
           if (receipt.status !== "success") throw new Error("The pending transaction reverted.");
           if (saved.pendingType === "create") {
-            const event = receipt.logs.map(log => { try { return decodeEventLog({ abi: colorSnapArcadeAbi, data: log.data, topics: log.topics }); } catch { return undefined; } }).find(event => event?.eventName === "GameCreated");
+            const event = receipt.logs.map(log => { try { return decodeEventLog({ abi: contractAbi, data: log.data, topics: log.topics }); } catch { return undefined; } }).find(event => event?.eventName === "GameCreated");
             if (event?.eventName !== "GameCreated") throw new Error("Game creation event was not found.");
             gameId = (event.args as unknown as { gameId: bigint }).gameId;
           }
           if (gameId) save({ id: gameId.toString() });
         }
         if (!gameId && !saved.dismissed) {
-          const games = await publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "getPlayerGames", args: [address] }) as bigint[];
+          const games = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPlayerGames", args: [address] }) as bigint[];
           gameId = games.at(-1);
           if (gameId) save({ id: gameId.toString() });
         }
         if (cancelled || !gameId) return;
         setId(gameId);
-        const game = await publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "getGame", args: [gameId] }) as readonly [Hex, number, number, bigint, boolean, boolean];
+        const game = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getGame", args: [gameId] }) as readonly [Hex, number, number, bigint, boolean, boolean];
         if (game[0].toLowerCase() !== address.toLowerCase()) throw new Error("Saved game belongs to another account.");
         if (game[2] === 3) { setId(undefined); save({ dismissed: true }); return; }
         if (cancelled) return;
@@ -127,14 +151,17 @@ export function useClassicSession() {
   async function create() {
     if (!address || !publicClient || !walletClient) return;
     try {
+      setHasPattern(false);
       setPhase("creating"); setMessage("Loading the private game engine…");
       await prepareFhevmRuntime();
-      setMessage("Approve puzzle creation in your wallet.");
-      const hash = await writeContractAsync({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "createClassicGame", chainId: SEPOLIA_CHAIN_ID });
+      setMessage(gasless ? "Sign one private reveal permit to create your puzzle." : "Approve puzzle creation in your wallet.");
+      const hash = gasless
+        ? await relayArcade({ action: "create", player: address, permit: await createArcadePermit({ publicClient, walletClient, playerAddress: address, contractAddress }) })
+        : await writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "createClassicGame", chainId: SEPOLIA_CHAIN_ID });
       save({ pending: hash, pendingType: "create" }); setMessage("Waiting for Sepolia confirmation…");
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Puzzle creation reverted.");
-      const event = receipt.logs.map(log => { try { return decodeEventLog({ abi: colorSnapArcadeAbi, data: log.data, topics: log.topics }); } catch { return undefined; } }).find(event => event?.eventName === "GameCreated");
+      const event = receipt.logs.map(log => { try { return decodeEventLog({ abi: contractAbi, data: log.data, topics: log.topics }); } catch { return undefined; } }).find(event => event?.eventName === "GameCreated");
       if (event?.eventName !== "GameCreated") throw new Error("Game creation event was not found.");
       const gameId = (event.args as unknown as { gameId: bigint }).gameId;
       setId(gameId); save({ id: gameId.toString() }); await reveal(gameId);
@@ -145,9 +172,22 @@ export function useClassicSession() {
     if (!id || !address || !publicClient || !walletClient) return;
     try {
       setPhase("submitting"); setMessage("Encrypting your arrangement…");
-      const encrypted = await encryptArcadeSolution({ publicClient, contractAddress, playerAddress: address, bottleIds: pieces });
-      setMessage("Approve encrypted submission in your wallet.");
-      const hash = await writeContractAsync({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "submitSolution", args: [id, encrypted.handles, encrypted.inputProof], chainId: SEPOLIA_CHAIN_ID });
+      const sender = gasless ? await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "relayer" }) as Hex : address;
+      const encrypted = await encryptArcadeSolution({ publicClient, contractAddress, playerAddress: sender, bottleIds: pieces });
+      setMessage(gasless ? "Sign one gasless arrangement approval." : "Approve encrypted submission in your wallet.");
+      let hash: Hex;
+      if (gasless) {
+        const nonce = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "nonces", args: [address] }) as bigint;
+        const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
+        const inputHash = keccak256(encodeAbiParameters(parseAbiParameters("bytes32[], bytes32"), [[...encrypted.handles], keccak256(encrypted.inputProof)]));
+        const signature = await walletClient.signTypedData({ account: address, domain: { name: "ColorSnap Arcade", version: "1", chainId: SEPOLIA_CHAIN_ID, verifyingContract: contractAddress }, types: { SubmitSolution: [
+          { name: "player", type: "address" }, { name: "gameId", type: "uint256" }, { name: "inputHash", type: "bytes32" },
+          { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" },
+        ] }, primaryType: "SubmitSolution", message: { player: address, gameId: id, inputHash, nonce, deadline } });
+        hash = await relayArcade({ action: "submit", player: address, gameId: id.toString(), handles: encrypted.handles, proof: encrypted.inputProof, deadline: deadline.toString(), signature });
+      } else {
+        hash = await writeContractAsync({ address: contractAddress, abi: contractAbi, functionName: "submitSolution", args: [id, encrypted.handles, encrypted.inputProof], chainId: SEPOLIA_CHAIN_ID });
+      }
       save({ id: id.toString(), pending: hash, pendingType: "submit" }); setMessage("Waiting for Sepolia confirmation…");
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Submission reverted.");
@@ -156,17 +196,44 @@ export function useClassicSession() {
   }
 
   async function recover() {
+    try {
     if (!id || !address || !publicClient) {
       const saved = key ? JSON.parse(localStorage.getItem(key) || "{}") as Saved : {};
       if (saved.pending) { window.location.reload(); return; }
+      if (address && publicClient) {
+        const games = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getPlayerGames", args: [address] }) as bigint[];
+        const latest = games.at(-1);
+        if (latest) {
+          const game = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getGame", args: [latest] }) as readonly [Hex, number, number, bigint, boolean, boolean];
+          if (game[2] === 1 || (game[2] === 2 && !game[4])) {
+            setId(latest); save({ id: latest.toString() });
+            if (game[2] === 2) await showResult(latest); else await reveal(latest);
+            return;
+          }
+        }
+      }
       await create(); return;
     }
-    try {
-      const game = await publicClient.readContract({ address: contractAddress, abi: colorSnapArcadeAbi, functionName: "getGame", args: [id] }) as readonly [Hex, number, number, bigint, boolean, boolean];
+      const game = await publicClient.readContract({ address: contractAddress, abi: contractAbi, functionName: "getGame", args: [id] }) as readonly [Hex, number, number, bigint, boolean, boolean];
       if (game[2] === 2) await showResult(id); else await reveal(id);
     } catch (error) { setPhase("error"); notify("error", errorText(error, "Could not recover the game.")); }
   }
 
-  function reset() { save({ dismissed: true }); setId(undefined); setTarget([]); setPieces(Array.from({ length: nextSize }, (_, i) => i)); setSelected(undefined); setPhase("idle"); setMessage("Create a puzzle to begin."); }
-  return { id, target, pieces, selected, size: id ? size : nextSize, completedGames, points, phase, message, choose, create, submit, recover, reset };
+  async function settleLegacy() {
+    if (!legacyPending || !address || !publicClient) return;
+    try {
+      setMessage("Verifying your earlier Classic result…");
+      const ciphertext = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.arcade, abi: colorSnapArcadeAbi, functionName: "getPublicResultCiphertext", args: [legacyPending] }) as Hex;
+      const proof = await decryptPublicBooleanWithProof({ publicClient, ciphertext });
+      const hash = await relayArcade({ action: "finalizeLegacy", player: address, gameId: legacyPending.toString(), cleartexts: proof.cleartexts.map(String), proof: proof.decryptionProof });
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new Error("Earlier result could not be recorded.");
+      setLegacyPending(undefined);
+      await loadStats();
+      notify("success", "Your earlier Classic result is on the leaderboard.");
+    } catch (error) { notify("error", errorText(error, "Could not finish the earlier Classic game.")); }
+  }
+
+  function reset() { save({ dismissed: true }); setId(undefined); setTarget([]); setHasPattern(false); setPieces(Array.from({ length: nextSize }, (_, i) => i)); setSelected(undefined); setPhase("idle"); setMessage("Create a puzzle to begin."); }
+  return { id, target, hasPattern, pieces, selected, size: id ? size : nextSize, completedGames, points, legacyPending, phase, message, choose, create, submit, recover, settleLegacy, reset };
 }
