@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     const player = data.player;
     const { account, wallet } = sponsor();
     const configured = await publicClient.readContract({ address: SEPOLIA_CONTRACTS.gaslessArcade, abi: colorSnapGaslessArcadeAbi, functionName: "relayer" }) as Address;
-    if (!equal(configured, account.address)) return error("The configured gas sponsor does not match the contract.", 503);
+    if (!equal(configured, account.address)) return error(`The Classic sponsor key does not match the deployed contract. Expected sponsor: ${configured}. Check ARCADE_RELAYER_PRIVATE_KEY.`, 503);
 
     if (data.action === "create") {
       const permit = parsePermit(data.permit, player);
