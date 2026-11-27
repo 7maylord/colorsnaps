@@ -30,7 +30,7 @@ The current Sepolia contracts use scalar-encoded Zama KMS proofs. Challenge and 
 
 Every game room keeps its bottle board sealed until the current wallet decrypts that match's pattern from its contract. The color workbench and bottle legend appear only after that reveal, and a different wallet or match ID starts sealed again.
 
-Classic uses the dedicated relayer when its key and gas are available. If sponsorship is unavailable, the same Arcade lets the connected wallet pay Sepolia gas for creation, encrypted submission, result finalization, and earlier-result recovery. The Classic room shows which gas path is active. Set `ARCADE_RELAYER_PRIVATE_KEY` as a server-only environment secret to enable sponsorship; it must derive to `0xE43d8731C51e494f1777Ab1dc99b6A799078456A`. Daily, Challenge, Duel, and callsign transactions require player gas. Test cUSD has no real value.
+Classic uses the sponsor when its key and gas are available. If sponsorship is unavailable, the same Arcade lets the connected wallet pay Sepolia gas for creation, encrypted submission, result finalization, and recovery. The Classic room shows which gas path is active. Set `ARCADE_RELAYER_PRIVATE_KEY` as a server-only environment secret to enable sponsorship; for this deployment it is the same key as `smart-contracts/.env` `PRIVATE_KEY` and must derive to `0xAD6433f3a49eb065e6470F231a3dc3Dee26F0f9d`. Set server-only `SEPOLIA_RPC_URL` to the deployment RPC for timely reads, and run `pnpm check:deployment` before release. Daily, Challenge, Duel, and callsign transactions require player gas. Test cUSD has no real value.
 
 ## Build
 
@@ -40,6 +40,6 @@ pnpm build
 
 The build uses webpack because Turbopack's CSS worker cannot open a local port in some restricted development environments.
 
-The FHE client configures and initializes the browser runtime before Classic requests a sponsored creation transaction. If a previous attempt created a puzzle before private reveal failed, the Classic screen resumes the latest game for that address on refresh. An earlier submitted game on the old Arcade can be settled from the Classic room.
+The FHE client configures and initializes the browser runtime before Classic requests a sponsored creation transaction. If a previous attempt created a puzzle before private reveal failed, the Classic screen resumes the latest game for that address on refresh. A submitted game on the current Arcade can be settled from the Classic room.
 
 Private-decryption permits use the SDK-required whole-day duration. Action progress, errors, and success messages appear as Sonner toasts with a copy icon; game phases and controls remain visible in each room.

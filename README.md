@@ -15,18 +15,18 @@ Chain ID: `11155111`
 
 | Contract | Address | Explorer |
 | --- | --- | --- |
-| ColorSnapGame | `0x09f73868172Fca7c85EfB5b51647f07b21709Ddd` | [Verified](https://sepolia.etherscan.io/address/0x09f73868172Fca7c85EfB5b51647f07b21709Ddd) |
-| ColorSnapChallenge | `0xFD225C367B203a9f87fEB56658C817E00055A663` | [Explorer](https://sepolia.etherscan.io/address/0xFD225C367B203a9f87fEB56658C817E00055A663) |
-| ColorSnapDaily | `0xeA016D894Fa0C0a5C92d96F33D404d62d2856854` | [Explorer](https://sepolia.etherscan.io/address/0xeA016D894Fa0C0a5C92d96F33D404d62d2856854) |
-| ColorSnapArcade | `0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1` | [Explorer](https://sepolia.etherscan.io/address/0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1) |
-| ColorSnapArcadeGasless | `0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2` | [Verified](https://sepolia.etherscan.io/address/0x646b2C4a49bf5174f6147Db552320b7d8Dcae1b2) |
-| ColorSnapPlayerRegistry | `0x35165A67155d78F32FC65CdA45614435b606Bf84` | [Explorer](https://sepolia.etherscan.io/address/0x35165A67155d78F32FC65CdA45614435b606Bf84) |
-| ColorSnap Test USD (ERC-7984) | `0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224` | [Verified](https://sepolia.etherscan.io/address/0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224) |
-| ColorSnapDuelEscrow | `0x19e13441937c23F7546F1d9DC2A8C8A6ec3Caa12` | [Explorer](https://sepolia.etherscan.io/address/0x19e13441937c23F7546F1d9DC2A8C8A6ec3Caa12) |
-| ColorSnapDuel | `0x6e81fb579de100A4B4a4B68B4d5867eed91833b4` | [Explorer](https://sepolia.etherscan.io/address/0x6e81fb579de100A4B4a4B68B4d5867eed91833b4) |
+| ColorSnapGame | `0xe1C59a34eFc3C75c9FcccBF118d1CbC2aaF89d91` | [Explorer](https://sepolia.etherscan.io/address/0xe1C59a34eFc3C75c9FcccBF118d1CbC2aaF89d91) |
+| ColorSnapChallenge | `0x8d87FA9088a001C17F348f59DF2eFAFcaCB794c5` | [Explorer](https://sepolia.etherscan.io/address/0x8d87FA9088a001C17F348f59DF2eFAFcaCB794c5) |
+| ColorSnapDaily | `0x70f8dEaf56D643298eA8E283a417817AEB3447da` | [Explorer](https://sepolia.etherscan.io/address/0x70f8dEaf56D643298eA8E283a417817AEB3447da) |
+| ColorSnapArcade | `0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c` | [Explorer](https://sepolia.etherscan.io/address/0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c) |
+| ColorSnapArcadeGasless | `0x1A6abB9998c62DA7428891CedEdf2a31798Ffe30` | [Explorer](https://sepolia.etherscan.io/address/0x1A6abB9998c62DA7428891CedEdf2a31798Ffe30) |
+| ColorSnapPlayerRegistry | `0x975A7CF9d23633476c8747aC70947224d16C561A` | [Explorer](https://sepolia.etherscan.io/address/0x975A7CF9d23633476c8747aC70947224d16C561A) |
+| ColorSnap Test USD (ERC-7984) | `0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4` | [Explorer](https://sepolia.etherscan.io/address/0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4) |
+| ColorSnapDuelEscrow | `0x72153A66Bab62A55F8fFc8982B1f4Cc42c58aAda` | [Explorer](https://sepolia.etherscan.io/address/0x72153A66Bab62A55F8fFc8982B1f4Cc42c58aAda) |
+| ColorSnapDuel | `0xc633A44B1c0C1B08c377d3406d36f1e16c9d4745` | [Explorer](https://sepolia.etherscan.io/address/0xc633A44B1c0C1B08c377d3406d36f1e16c9d4745) |
 
 The test cUSD token is intentionally public-mint for Sepolia testing only. It has no value and must not be used as a production asset.
-The player registry was deployed in [transaction `0xa451…33f6`](https://sepolia.etherscan.io/tx/0xa451c84392ce61726e084985db7903693b42baf483d0b4aaa6cd3ff1d29533f6). The new Arcade reads the earlier Arcade for existing Classic points and can settle older submitted results through the recovery action. New Daily claims accrue on the new Arcade. The current match deployment has [Challenge](https://sepolia.etherscan.io/tx/0x4175153e9fce38f784c33098902a2e7178c955c21ad4aa56e2ec07ae212c6770), [Escrow](https://sepolia.etherscan.io/tx/0xd80dcd10cd7997e874616486119923ae60909758e6e3e9ab763d37bcc220a2ce), and [Duel](https://sepolia.etherscan.io/tx/0xd85feb0feda033b912ca3cf215b5e3b44e488b8dc53d6a084f614f56266e7030) receipts.
+All nine contracts were freshly deployed together on Sepolia in November 2026. The gasless Arcade points to the Arcade and Daily contracts above; the escrow holds the test token address and points to the Duel referee. Earlier deployments, games, callsigns, and scores are not migrated to this stack.
 
 ## Repository layout
 
@@ -43,7 +43,7 @@ cd smart-contracts
 forge test --offline --disable-labels
 ```
 
-The deployment script deploys the full stack—Classic, Challenge, Daily, both Arcades, player registry, test cUSD, Duel Escrow, and Duel referee—and wires the escrow referee in the same broadcast. Set `ARCADE_RELAYER_ADDRESS` before deployment. Duel escrow has a one-hour funding timeout that returns pending deposits if the other player does not fund.
+The deployment script deploys the full stack—Classic, Challenge, Daily, both Arcades, player registry, test cUSD, Duel Escrow, and Duel referee—and wires the escrow referee in the same broadcast. It derives both the Arcade sponsor and escrow owner from `PRIVATE_KEY`; `ARCADE_RELAYER_ADDRESS` is not needed. Duel escrow has a one-hour funding timeout that returns pending deposits if the other player does not fund.
 
 ```bash
 set -a
@@ -53,16 +53,16 @@ set +a
 forge script script/Colorsnap.s.sol:ColorSnapScript \
   --rpc-url "$RPC_URL" \
   --broadcast \
-  --ffi \
-  --gas-estimate-multiplier 2000
+  --slow \
+  --gas-estimate-multiplier 1000
 ```
 
-The high multiplier is a transaction gas ceiling, not a prepaid allocation: the chain charges only gas actually used. `--ffi` enables the script's optional Etherscan verification command.
+The high multiplier is a transaction gas ceiling, not a prepaid allocation: the chain charges only gas actually used. Contract verification is separate from deployment.
 
 To replace only the escrow and referee while reusing the deployed test token:
 
 ```bash
-DUEL_ONLY=true EXISTING_TEST_TOKEN_ADDRESS=0x62b38bd2B065029D1d45d55Ef78123a7e3C5b224 \
+DUEL_ONLY=true EXISTING_TEST_TOKEN_ADDRESS=0xD5B6b20C6A8c04396C5901cbAf95E1431a278bA4 \
   forge script script/Colorsnap.s.sol:ColorSnapScript --rpc-url "$RPC_URL" --broadcast --slow --gas-estimate-multiplier 1000
 ```
 
@@ -75,8 +75,8 @@ PROFILE_ONLY=true forge script script/Colorsnap.s.sol:ColorSnapScript --rpc-url 
 To deploy only a new gasless Arcade against the earlier Arcade:
 
 ```bash
-ARCADE_ONLY=true EXISTING_ARCADE_ADDRESS=0x0707958CBf45a0Fee890ebCD4ad72bb2e1eB42A1 \
-  EXISTING_DAILY_ADDRESS=0xeA016D894Fa0C0a5C92d96F33D404d62d2856854 \
+ARCADE_ONLY=true EXISTING_ARCADE_ADDRESS=0x9dAc2630835A736F0307C5ABAbbc352B24d5Aa8c \
+  EXISTING_DAILY_ADDRESS=0x70f8dEaf56D643298eA8E283a417817AEB3447da \
   forge script script/Colorsnap.s.sol:ColorSnapScript --rpc-url "$RPC_URL" --broadcast --slow --gas-estimate-multiplier 1000 --offline
 ```
 
@@ -106,20 +106,20 @@ bash scripts/export-frontend-abis.sh
 
 ## Confidential game flow
 
-Callsigns are public on the separate registry and can be edited by their wallet owner. The gasless Arcade leaderboard combines current Classic and Daily points with earlier Arcade points and displays callsigns. Classic wins earn 10 points on proof finalization; Daily wins earn 20 points when claimed after Daily proof finalization. Classic grows from five to six bottles after 10 finalized games, then seven after 30. Reveals last three seconds. Progress on the earlier `ColorSnapGame` deployment does not migrate to the Arcade.
+Callsigns are public on the separate registry and can be edited by their wallet owner. The gasless Arcade leaderboard combines Classic and Daily points and displays callsigns. Classic wins earn 10 points on proof finalization; Daily wins earn 20 points when claimed after Daily proof finalization. Classic grows from five to six bottles after 10 finalized games, then seven after 30. Reveals last three seconds.
 
 1. Connect an Ethereum Sepolia wallet.
 2. Sign one scoped Zama decryption permit. The server verifies it and sponsors the transaction that creates the encrypted target pattern. The permit's transport private key stays in the browser tab.
-3. View the private pattern for three seconds, then arrange the colors. The browser encrypts the submission for the dedicated relayer with `@fhevm/sdk`.
+3. View the private pattern for three seconds, then arrange the colors. The browser encrypts the submission for the configured sponsor with `@fhevm/sdk`.
 4. With a funded sponsor, sign one short-lived EIP-712 approval for the exact encrypted input, game ID, and nonce. The server sponsors submission and proof finalization. If sponsorship is unavailable, the connected wallet pays Sepolia gas for creation, submission, and finalization on the same Arcade contract. The contract verifies each proof before awarding points.
-5. Daily wins are claimed on the current gasless Arcade. Earlier submitted Classic games can be finished through the Classic room's recovery action.
+5. Daily wins are claimed on the gasless Arcade. Submitted Classic games can be finished through the Classic room's recovery action.
 
 The frontend starts at the entrance, routes signed-in players to `/modes`, and offers Classic, Daily, Challenge, and Duel rooms. Challenge and Duel invitations preserve their IDs through sign-in. Duel deposits use encrypted ERC-7984 transfers and remain disabled if the selected escrow does not expose timeout recovery.
 
-Live Sepolia smoke checks completed sponsored and [player-paid Classic wins](https://sepolia.etherscan.io/tx/0x75f2a0c876015090a82e0b895ede0c07374c6a5d0357b7662c0dd0cbdd391761), Daily wins, a two-player [Challenge resolution](https://sepolia.etherscan.io/tx/0x8d16b5456f93b13e65655ddc6d5f0819ff63e7a01f83446ed1d2e7d2106ca4e5), and a two-player [Duel settlement](https://sepolia.etherscan.io/tx/0x4090dfc1d20901b5867555379d71b7933ed10447a01582c34e2e5970fb7b1579). The Duel check included public test cUSD minting, confidential deposits, proof verification for each deposit and game result, and settlement.
+On this deployment, a fresh wallet with zero Sepolia ETH completed a sponsored Classic game: [creation](https://sepolia.etherscan.io/tx/0x7c8831d023f5485d6d32d46f9b5bb40488eede43b681c33e90eb6e255200d48a), [encrypted submission](https://sepolia.etherscan.io/tx/0xe6afe59531fef7523f7bc59cbf74be9852c10e59544e6d9e28a1415a982ec0e7), and [proof finalization](https://sepolia.etherscan.io/tx/0xadecb922e33265d5869b053609b352d965137db5018d34ca200caf52747432fb). The result awarded 10 points while the player wallet remained at zero ETH. Daily, Challenge, and Duel transaction flows were exercised on the previous deployment; their new addresses and links have been checked on chain.
 
 ## Development notes
 
 - This project targets Zama FHEVM on Ethereum Sepolia; old multi-network game deployments are intentionally not part of the current product direction.
-- Keep `ARCADE_RELAYER_PRIVATE_KEY` only in the server-side `frontend/.env` or hosting secret store; never expose it with `NEXT_PUBLIC_`. The key must derive to the deployed Arcade's dedicated relayer address `0xE43d8731C51e494f1777Ab1dc99b6A799078456A`, funded with 0.01 Sepolia ETH in [transaction `0x2e2b…c369`](https://sepolia.etherscan.io/tx/0x2e2ba1cdb43adec784bb2893591a14d7c628cacc643e8ad2a71c6804fc92c369). The deployment owner's `PRIVATE_KEY` is a different key and cannot sponsor this contract. Monitor and top up the relayer address to keep Classic gasless.
+- Keep `ARCADE_RELAYER_PRIVATE_KEY` only in the server-side `frontend/.env` or hosting secret store; never expose it with `NEXT_PUBLIC_`. For this deployment it is the same private key as `smart-contracts/.env` `PRIVATE_KEY` and must derive to `0xAD6433f3a49eb065e6470F231a3dc3Dee26F0f9d`. Set `SEPOLIA_RPC_URL` on the server to the same dependable RPC used for deployment. Monitor and top up this address to keep Classic gasless. Run `cd frontend && pnpm check:deployment` to check all nine addresses, owner and sponsor roles, contract links, and sponsor balance.
 - Daily, Challenge, Duel, and callsign transactions still use the connected wallet's Sepolia ETH. The test cUSD is for confidential duel-flow testing only.
