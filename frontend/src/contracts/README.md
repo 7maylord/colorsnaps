@@ -18,6 +18,7 @@ import {
   colorSnapChallengeAbi,
   colorSnapDailyAbi,
   colorSnapArcadeAbi,
+  colorSnapGaslessArcadeAbi,
   colorSnapPlayerRegistryAbi,
   colorSnapDuelAbi,
   colorSnapDuelEscrowAbi,

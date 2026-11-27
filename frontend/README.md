@@ -20,13 +20,13 @@ The Sepolia addresses are in `.env.example` and `src/contracts/index.ts`. `src/c
 
 ## Modes
 
-- **Classic:** Private three-second reveal, untimed rearrangement, encrypted submission, and proof-verified public win/loss. Each win earns 10 points. Puzzles grow from five to six bottles after 10 finalized games and seven after 30. The active game ID and pending transaction hash are scoped to the chain, contract, and account for refresh recovery.
+- **Classic:** Gas sponsored puzzle creation, submission, and result finalization. Creation uses one scoped Zama permit signature; submission uses one short-lived EIP-712 signature. The private reveal lasts three seconds. Each verified win earns 10 points. Puzzles grow from five to six bottles after 10 finalized games and seven after 30. The active game ID and pending transaction hash are scoped to the chain, contract, and account for refresh recovery.
 - **Daily:** One shared puzzle per UTC day. The contract enforces one submission; a KMS proof makes only win/loss public. Verified wins can claim 20 Arcade points once.
 - **Leaderboard:** The Arcade ranks wallets by on-chain points and reads wallet-owned callsigns from the player registry. Classic and Daily wins contribute to the same board. Every room links to it.
 - **Challenge:** Create or join with an invite ID. The five-minute contract deadline begins when the second player joins. Each result needs a public proof before resolution.
 - **Duel:** The room has a visible test cUSD faucet before duel creation. It publicly mints two stake amounts to the connected wallet; Sepolia ETH is needed for gas. Each confidential deposit and game result needs a proof. The frontend checks for timeout recovery before enabling deposits.
 
-All modes require Sepolia ETH for transaction gas. Test cUSD has no real value.
+Classic does not require Sepolia ETH from the player while the dedicated relayer is funded. Set `ARCADE_RELAYER_PRIVATE_KEY` as a server-only environment secret and fund its address with Sepolia ETH. The test relayer address is `0xE43d8731C51e494f1777Ab1dc99b6A799078456A`. Daily, Challenge, Duel, and callsign transactions still require player gas. Test cUSD has no real value.
 
 ## Build
 
@@ -36,6 +36,6 @@ pnpm build
 
 The build uses webpack because Turbopack's CSS worker cannot open a local port in some restricted development environments.
 
-The FHE client configures and initializes the browser runtime before Classic sends a creation transaction. If a previous attempt created a puzzle before private reveal failed, the Classic screen resumes the latest game for that address on refresh.
+The FHE client configures and initializes the browser runtime before Classic requests a sponsored creation transaction. If a previous attempt created a puzzle before private reveal failed, the Classic screen resumes the latest game for that address on refresh. An earlier submitted game on the old Arcade can be settled from the Classic room.
 
 Private-decryption permits use the SDK-required whole-day duration. Action progress, errors, and success messages appear as Sonner toasts with a copy icon; game phases and controls remain visible in each room.
