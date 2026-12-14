@@ -13,3 +13,8 @@ docs/
 
 # Dotenv file
 .env
+
+# Soldeer dependencies (restore with `forge soldeer install`)
+dependencies/
+# Old forge submodule checkouts, unused (libs = ["dependencies"])
+lib/

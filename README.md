@@ -52,8 +52,11 @@ scripts/          ABI export tooling
 
 ```bash
 cd smart-contracts
+forge soldeer install   # dependencies are not committed
 forge test --offline --disable-labels
 ```
+
+The suite has 62 tests across 12 files. Contract roles and the FHE flow are summarized in [smart-contracts/README.md](smart-contracts/README.md).
 
 The deployment script deploys the full stack—Classic, Challenge, Daily, both Arcades, player registry, test cUSD, Duel Escrow, and Duel referee—and wires the escrow referee in the same broadcast. It derives both the Arcade sponsor and escrow owner from `PRIVATE_KEY`; `ARCADE_RELAYER_ADDRESS` is not needed. Duel escrow has a one-hour funding timeout that returns pending deposits if the other player does not fund.
 
