@@ -76,3 +76,6 @@ yarn-error.log*
 next-env.d.ts
 
 pnpm-lock.yaml
+# Demo video renders
+*.mp4
+DEMO_PITCH.pdf
