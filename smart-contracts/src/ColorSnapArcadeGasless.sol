@@ -27,8 +27,11 @@ interface IGaslessDailyResults {
 
 struct LegacyEntry { address player; uint256 points; uint256 completedGames; }
 
-/// @notice Verified Classic and Daily points with growing Classic puzzles.
-/// @dev Only a proof-verified win/loss boolean is public; patterns stay encrypted.
+/// @title ColorSnapArcadeGasless
+/// @notice Classic and Daily points with an optional sponsor relayer, so a wallet with no ETH can play.
+/// @dev Only a proof-verified win/loss boolean is public; patterns and guesses stay encrypted.
+/// Points and completed games from the earlier ColorSnapArcade (`legacy`) are added to this
+/// contract's totals, so players keep their history.
 contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
     struct Game {
         address player;
@@ -65,6 +68,9 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
     event DailyClaimed(uint256 indexed day, address indexed player, uint256 totalPoints);
     event GameEnded(uint256 indexed gameId, address indexed player);
 
+    /// @param legacy_ The earlier Arcade whose points and players carry over.
+    /// @param daily_ The Daily contract whose verified wins can be claimed.
+    /// @param relayer_ The sponsor address allowed to create and submit on a player's behalf.
     constructor(IColorSnapArcadeLegacy legacy_, IGaslessDailyResults daily_, address relayer_) EIP712("ColorSnap Arcade", "1") {
         require(address(legacy_) != address(0) && address(daily_) != address(0) && relayer_ != address(0), "Invalid configuration");
         legacy = legacy_;
@@ -72,17 +78,23 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         relayer = relayer_;
     }
 
+    /// @notice Bottle count for the next Classic puzzle: 5, then 6 after 10 games, 7 after 30 (legacy games count).
     function nextPuzzleSize(address player) public view returns (uint8) {
         uint256 completed = totalCompletedGames(player);
         return completed >= 30 ? 7 : completed >= 10 ? 6 : 5;
     }
 
+    /// @notice Points earned here plus points from the legacy Arcade.
     function totalPoints(address player) public view returns (uint256) { return points[player] + legacy.points(player); }
+    /// @notice Completed games here plus completed games on the legacy Arcade.
     function totalCompletedGames(address player) public view returns (uint256) { return completedGames[player] + legacy.completedGames(player); }
 
+    /// @notice Creates a Classic puzzle for the caller, who pays the gas.
     function createClassicGame() external returns (uint256 gameId) { return _create(msg.sender); }
 
-    /// @dev The server verifies the player's Zama decryption permit before using this trusted relay.
+    /// @notice Sponsored creation: the relayer creates a puzzle for `player` and pays the gas.
+    /// @dev The server verifies the player's Zama decryption permit before using this trusted relay;
+    /// each permit hash can be used once.
     function createClassicGameFor(address player, bytes32 permitHash) external returns (uint256 gameId) {
         require(msg.sender == relayer, "Only relayer");
         require(player != address(0) && permitHash != bytes32(0) && !usedCreatePermits[permitHash], "Invalid permit");
@@ -90,6 +102,7 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         return _create(player);
     }
 
+    /// @dev Shuffles the pattern with encrypted random swaps and lets only `player` decrypt it.
     function _create(address player) internal returns (uint256 gameId) {
         gameId = nextGameId++;
         Game storage g = games[gameId];
@@ -116,6 +129,7 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         emit GameCreated(gameId, player, g.size);
     }
 
+    /// @dev Swaps two neighbours when an encrypted coin flip is true, without revealing the outcome.
     function _swap(euint8[7] memory items, uint256 j) internal {
         ebool swap = FHE.randEbool();
         (items[j], items[j + 1]) = (
@@ -123,11 +137,13 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         );
     }
 
+    /// @notice Submits the caller's encrypted arrangement, paying the gas themselves.
     function submitSolution(uint256 gameId, externalEuint8[] calldata input, bytes calldata proof) external {
         _submit(gameId, msg.sender, input, proof);
     }
 
-    /// @notice The encrypted proof is bound to the relayer; the player signs the exact input and a one-use nonce.
+    /// @notice Sponsored submission: the relayer pays the gas for the player's encrypted arrangement.
+    /// @dev The encrypted proof is bound to the relayer; the player signs the exact input and a one-use nonce.
     function submitSolutionFor(uint256 gameId, address player, externalEuint8[] calldata input, bytes calldata proof, uint256 deadline, bytes calldata signature) external {
         require(msg.sender == relayer, "Only relayer");
         require(block.timestamp <= deadline, "Authorization expired");
@@ -136,11 +152,13 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         _submit(gameId, player, input, proof);
     }
 
+    /// @notice EIP-712 digest the player signs to authorize a sponsored submission.
     function submitDigest(uint256 gameId, address player, externalEuint8[] calldata input, bytes calldata proof, uint256 deadline) public view returns (bytes32) {
         bytes32 inputHash = keccak256(abi.encode(input, keccak256(proof)));
         return _hashTypedDataV4(keccak256(abi.encode(SUBMIT_TYPEHASH, player, gameId, inputHash, nonces[player], deadline)));
     }
 
+    /// @dev Compares the encrypted guess with the pattern under FHE; only the win/loss boolean is made publicly decryptable.
     function _submit(uint256 gameId, address player, externalEuint8[] calldata input, bytes calldata proof) internal {
         Game storage g = games[gameId];
         require(g.player == player && g.status == 1, "Game unavailable");
@@ -158,6 +176,7 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         emit SolutionSubmitted(gameId, player);
     }
 
+    /// @notice Returns the encrypted pattern handles so the player can user-decrypt their own puzzle.
     function getPuzzleCiphertexts(uint256 gameId) external view returns (euint8[] memory target) {
         Game storage g = games[gameId];
         require(g.player == msg.sender, "Not your game");
@@ -165,12 +184,14 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         for (uint8 i; i < g.size; ++i) target[i] = g.target[i];
     }
 
+    /// @notice Returns the encrypted win/loss handle to request its public decryption.
     function getPublicResultCiphertext(uint256 gameId) external view returns (ebool) {
         Game storage g = games[gameId];
         require(g.status == 2, "Result unavailable");
         return g.encryptedSolved;
     }
 
+    /// @notice Records a Classic result after checking the KMS decryption proof; a win awards 10 points.
     function finalizeResult(uint256 gameId, uint256[] calldata cleartexts, bytes calldata proof) external {
         Game storage g = games[gameId];
         require(g.status == 2 && !g.finalized, "Already finalized or unavailable");
@@ -200,6 +221,7 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         emit LegacyClassicFinalized(gameId, player, cleartexts[0] == 1, totalPoints(player));
     }
 
+    /// @notice Awards 20 points once per day for a proof-verified Daily win.
     function claimDaily(uint256 day) external {
         require(!dailyClaimed[day][msg.sender], "Daily already claimed");
         (,, bool finalized, bool solved,) = daily.getPlayerResult(day, msg.sender);
@@ -210,6 +232,7 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         emit DailyClaimed(day, msg.sender, totalPoints(msg.sender));
     }
 
+    /// @notice Abandons an active Classic game without awarding points.
     function endGame(uint256 gameId) external {
         Game storage g = games[gameId];
         require(g.player == msg.sender && g.status == 1, "Game unavailable");
@@ -217,13 +240,18 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         emit GameEnded(gameId, msg.sender);
     }
 
+    /// @notice Returns a game's public metadata; the pattern itself is never returned in clear.
     function getGame(uint256 gameId) external view returns (address player, uint8 size, uint8 status, uint256 createdAt, bool finalized, bool solved) {
         Game storage g = games[gameId];
         return (g.player, g.size, g.status, g.createdAt, g.finalized, g.solved);
     }
+    /// @notice Lists the Classic game ids created on this contract by a player.
     function getPlayerGames(address player) external view returns (uint256[] memory) { return playerGames[player]; }
+    /// @notice Number of players across this contract and the legacy Arcade.
     function playerCount() external view returns (uint256) { return _mergedPlayers().length; }
 
+    /// @notice Returns players from both Arcades ranked by total points, paginated.
+    /// @dev Sorts every player in a view call; fine for a testnet-sized player list.
     function getLeaderboard(uint256 offset, uint256 limit) external view returns (LeaderboardEntry[] memory entries) {
         require(limit <= 100, "Limit too large");
         address[] memory merged = _mergedPlayers();
@@ -247,6 +275,7 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         for (uint256 i; i < size; ++i) entries[i] = ranked[offset + i];
     }
 
+    /// @dev Legacy players followed by new players, without duplicates.
     function _mergedPlayers() internal view returns (address[] memory result) {
         uint256 oldCount = legacy.playerCount();
         address[] memory all = new address[](oldCount + players.length);
@@ -264,6 +293,7 @@ contract ColorSnapArcadeGasless is ZamaEthereumConfig, EIP712 {
         for (uint256 i; i < count; ++i) result[i] = all[i];
     }
 
+    /// @dev Adds a wallet to this contract's player list the first time it plays.
     function _register(address player) internal {
         if (!registered[player]) { registered[player] = true; players.push(player); }
     }

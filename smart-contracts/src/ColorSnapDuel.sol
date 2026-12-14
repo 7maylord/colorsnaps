@@ -5,6 +5,7 @@ import {FHE, ebool, euint8, euint64, externalEuint8} from "@fhevm/solidity/lib/F
 import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 import {ColorSnapDuelEscrow} from "./ColorSnapDuelEscrow.sol";
 
+/// @title ColorSnapDuel
 /// @notice FHE referee for funded ERC-7984 ColorSnap Duels.
 contract ColorSnapDuel is ZamaEthereumConfig {
     struct Item {
@@ -38,6 +39,8 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         escrow = escrow_;
     }
 
+    /// @notice Starts a funded duel and creates one shared pattern with on-chain FHE randomness.
+    /// @dev Five items get random encrypted priorities and are bubble-sorted under FHE; both players may decrypt the result.
     function startDuel(uint256 duelId) external {
         Duel storage d = duels[duelId];
         require(!d.started, "Duel started");
@@ -64,6 +67,8 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         emit DuelStarted(duelId, a, b);
     }
 
+    /// @notice Submits a player's encrypted arrangement; it is compared with the pattern under FHE.
+    /// @dev Only the encrypted win/loss boolean becomes publicly decryptable.
     function submitSolution(uint256 duelId, externalEuint8[5] calldata input, bytes calldata proof) external {
         Duel storage d = duels[duelId];
         uint256 index = _index(d, msg.sender);
@@ -83,12 +88,14 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         emit SolutionSubmitted(duelId, msg.sender, block.timestamp);
     }
 
+    /// @notice Returns the encrypted pattern handles for a duel player to user-decrypt.
     function getPuzzleCiphertexts(uint256 duelId) external view returns (euint8[5] memory) {
         Duel storage d = duels[duelId];
         _index(d, msg.sender);
         return d.target;
     }
 
+    /// @notice Returns a player's encrypted win/loss handle to request its public decryption.
     function getPublicResultCiphertext(uint256 duelId, address player) external view returns (ebool) {
         Duel storage d = duels[duelId];
         uint256 i = _index(d, player);
@@ -96,6 +103,7 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         return d.solved[i];
     }
 
+    /// @notice Returns a player's submission state and, once verified, their clear result.
     function getPlayerResult(uint256 duelId, address player)
         external view returns (bool submitted, bool finalized, bool solved, uint256 submittedAt)
     {
@@ -104,6 +112,7 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         return (d.submitted[i], d.finalized[i], d.clearSolved[i], d.submittedAt[i]);
     }
 
+    /// @notice Records a player's result after checking the KMS decryption proof.
     function finalizeResult(uint256 duelId, address player, uint256[] calldata cleartexts, bytes calldata proof)
         external
     {
@@ -119,6 +128,9 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         emit ResultFinalized(duelId, player, d.clearSolved[i]);
     }
 
+    /// @notice Picks the winner and settles the escrow.
+    /// @dev The earliest verified solver wins; with no verified solver the escrow refunds. After the
+    /// verification grace period an unverified result counts as a loss.
     function resolveDuel(uint256 duelId) external {
         Duel storage d = duels[duelId];
         require(d.started && !d.settled, "Duel inactive");
@@ -134,6 +146,7 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         emit DuelResolved(duelId, winner);
     }
 
+    /// @dev One compare-and-swap step on encrypted priorities, ties broken by id.
     function _swap(Item[5] memory x, uint256 j) internal {
         ebool s = FHE.or(
             FHE.lt(x[j + 1].priority, x[j].priority),
@@ -147,6 +160,7 @@ contract ColorSnapDuel is ZamaEthereumConfig {
         x[j + 1].id = FHE.select(s, b, x[j + 1].id);
     }
 
+    /// @dev Returns 0 or 1 for a duel player and reverts for anyone else.
     function _index(Duel storage d, address p) internal view returns (uint256) {
         if (p == d.players[0]) return 0;
         if (p == d.players[1]) return 1;

@@ -9,6 +9,7 @@ interface IColorSnapDailyResults {
         external view returns (bool joined, bool submitted, bool finalized, bool solved, uint256 submittedAt);
 }
 
+/// @title ColorSnapArcade
 /// @notice Verified Classic and Daily points with growing Classic puzzles.
 /// @dev Only a proof-verified win/loss boolean is public; patterns stay encrypted.
 contract ColorSnapArcade is ZamaEthereumConfig {
@@ -40,13 +41,18 @@ contract ColorSnapArcade is ZamaEthereumConfig {
     event DailyClaimed(uint256 indexed day, address indexed player, uint256 totalPoints);
     event GameEnded(uint256 indexed gameId, address indexed player);
 
+    /// @param daily_ The Daily contract whose verified wins can be claimed for points.
     constructor(IColorSnapDailyResults daily_) { require(address(daily_) != address(0), "Invalid daily"); daily = daily_; }
 
+    /// @notice Bottle count for the player's next Classic puzzle: 5, then 6 after 10 games, 7 after 30.
     function nextPuzzleSize(address player) public view returns (uint8) {
         uint256 completed = completedGames[player];
         return completed >= 30 ? 7 : completed >= 10 ? 6 : 5;
     }
 
+    /// @notice Creates a Classic puzzle whose bottle order is shuffled with on-chain FHE randomness.
+    /// @dev Only this contract and the caller may decrypt the encrypted pattern.
+    /// @return gameId The new game's id.
     function createClassicGame() external returns (uint256 gameId) {
         gameId = nextGameId++;
         Game storage g = games[gameId];
@@ -73,6 +79,7 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         emit GameCreated(gameId, msg.sender, g.size);
     }
 
+    /// @dev Swaps two neighbours when an encrypted coin flip is true, without revealing the outcome.
     function _swap(euint8[7] memory items, uint256 j) internal {
         ebool swap = FHE.randEbool();
         (items[j], items[j + 1]) = (
@@ -80,6 +87,10 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         );
     }
 
+    /// @notice Submits the player's encrypted arrangement and compares it with the pattern under FHE.
+    /// @dev Only the encrypted win/loss boolean is marked publicly decryptable; the guess stays private.
+    /// @param input One encrypted bottle id per position.
+    /// @param proof The input proof produced by the relayer SDK.
     function submitSolution(uint256 gameId, externalEuint8[] calldata input, bytes calldata proof) external {
         Game storage g = games[gameId];
         require(g.player == msg.sender && g.status == 1, "Game unavailable");
@@ -97,6 +108,7 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         emit SolutionSubmitted(gameId, msg.sender);
     }
 
+    /// @notice Returns the encrypted pattern handles so the player can user-decrypt their own puzzle.
     function getPuzzleCiphertexts(uint256 gameId) external view returns (euint8[] memory target) {
         Game storage g = games[gameId];
         require(g.player == msg.sender, "Not your game");
@@ -104,12 +116,16 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         for (uint8 i; i < g.size; ++i) target[i] = g.target[i];
     }
 
+    /// @notice Returns the encrypted win/loss handle to request its public decryption.
     function getPublicResultCiphertext(uint256 gameId) external view returns (ebool) {
         Game storage g = games[gameId];
         require(g.status == 2, "Result unavailable");
         return g.encryptedSolved;
     }
 
+    /// @notice Records a Classic result after checking the KMS decryption proof; a win awards 10 points.
+    /// @param cleartexts The decrypted result: 1 for a win, 0 for a loss.
+    /// @param proof The KMS signatures over the decrypted value.
     function finalizeResult(uint256 gameId, uint256[] calldata cleartexts, bytes calldata proof) external {
         Game storage g = games[gameId];
         require(g.status == 2 && !g.finalized, "Already finalized or unavailable");
@@ -124,6 +140,7 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         emit ClassicFinalized(gameId, g.player, g.solved, points[g.player]);
     }
 
+    /// @notice Awards 20 points once per day for a proof-verified Daily win recorded by ColorSnapDaily.
     function claimDaily(uint256 day) external {
         require(!dailyClaimed[day][msg.sender], "Daily already claimed");
         (,, bool finalized, bool solved,) = daily.getPlayerResult(day, msg.sender);
@@ -134,6 +151,7 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         emit DailyClaimed(day, msg.sender, points[msg.sender]);
     }
 
+    /// @notice Abandons an active Classic game without awarding points.
     function endGame(uint256 gameId) external {
         Game storage g = games[gameId];
         require(g.player == msg.sender && g.status == 1, "Game unavailable");
@@ -141,13 +159,18 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         emit GameEnded(gameId, msg.sender);
     }
 
+    /// @notice Returns a game's public metadata; the pattern itself is never returned in clear.
     function getGame(uint256 gameId) external view returns (address player, uint8 size, uint8 status, uint256 createdAt, bool finalized, bool solved) {
         Game storage g = games[gameId];
         return (g.player, g.size, g.status, g.createdAt, g.finalized, g.solved);
     }
+    /// @notice Lists the Classic game ids created by a player.
     function getPlayerGames(address player) external view returns (uint256[] memory) { return playerGames[player]; }
+    /// @notice Number of wallets that have played Classic or claimed a Daily win.
     function playerCount() external view returns (uint256) { return players.length; }
 
+    /// @notice Returns players ranked by points (ties by address), paginated.
+    /// @dev Bubble sort over all players in a view call; fine for a testnet-sized player list.
     function getLeaderboard(uint256 offset, uint256 limit) external view returns (LeaderboardEntry[] memory entries) {
         require(limit <= 100, "Limit too large");
         LeaderboardEntry[] memory ranked = new LeaderboardEntry[](players.length);
@@ -170,6 +193,7 @@ contract ColorSnapArcade is ZamaEthereumConfig {
         for (uint256 i; i < size; ++i) entries[i] = ranked[offset + i];
     }
 
+    /// @dev Adds a wallet to the leaderboard list the first time it plays.
     function _register(address player) internal {
         if (!registered[player]) { registered[player] = true; players.push(player); }
     }
