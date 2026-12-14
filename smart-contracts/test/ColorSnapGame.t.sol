@@ -141,4 +141,81 @@ contract ColorSnapGameTest is FhevmTest {
         vm.expectRevert("Solution not submitted");
         game.getSolutionResult(gameId);
     }
+
+    function test_nonOwnerCannotReadSolutionResult() public {
+        uint256 gameId = createForAlice();
+        (externalEuint8[5] memory submitted, bytes memory proof) = encryptFive(targetForAlice(gameId), alice.addr);
+        vm.prank(alice.addr);
+        game.submitSolution(gameId, submitted, proof);
+
+        vm.prank(bob.addr);
+        vm.expectRevert("Not your game");
+        game.getSolutionResult(gameId);
+    }
+
+    function test_endGameCancelsActiveGame() public {
+        uint256 gameId = createForAlice();
+
+        vm.prank(alice.addr);
+        game.endGame(gameId);
+
+        (, ColorSnapGame.GameStatus status,,,) = game.getGame(gameId);
+        assertEq(uint8(status), uint8(ColorSnapGame.GameStatus.CANCELLED));
+    }
+
+    function test_endGameRejectsNonOwnerAndInactiveGame() public {
+        uint256 gameId = createForAlice();
+
+        vm.prank(bob.addr);
+        vm.expectRevert("Not your game");
+        game.endGame(gameId);
+
+        vm.prank(alice.addr);
+        game.endGame(gameId);
+
+        vm.prank(alice.addr);
+        vm.expectRevert("Game not active");
+        game.endGame(gameId);
+    }
+
+    function test_cancelledGameCannotAcceptSolution() public {
+        uint256 gameId = createForAlice();
+        (externalEuint8[5] memory submitted, bytes memory proof) = encryptFive(targetForAlice(gameId), alice.addr);
+
+        vm.prank(alice.addr);
+        game.endGame(gameId);
+
+        vm.prank(alice.addr);
+        vm.expectRevert("Game not active");
+        game.submitSolution(gameId, submitted, proof);
+    }
+
+    function test_getPlayerGamesReturnsOwnGamesInCreationOrder() public {
+        uint256 first = createForAlice();
+        uint256 second = createForAlice();
+        vm.prank(bob.addr);
+        uint256 bobGame = game.createClassicGame();
+
+        uint256[] memory aliceGames = game.getPlayerGames(alice.addr);
+        assertEq(aliceGames.length, 2);
+        assertEq(aliceGames[0], first);
+        assertEq(aliceGames[1], second);
+
+        uint256[] memory bobGames = game.getPlayerGames(bob.addr);
+        assertEq(bobGames.length, 1);
+        assertEq(bobGames[0], bobGame);
+
+        assertEq(game.nextGameId(), 4);
+    }
+
+    function test_getGameForUnknownIdReturnsEmptyMetadata() public view {
+        (address player, ColorSnapGame.GameStatus status, uint256 createdAt, bool hasSubmission, uint256 submittedAt) =
+            game.getGame(999);
+
+        assertEq(player, address(0));
+        assertEq(uint8(status), uint8(ColorSnapGame.GameStatus.NONE));
+        assertEq(createdAt, 0);
+        assertFalse(hasSubmission);
+        assertEq(submittedAt, 0);
+    }
 }
